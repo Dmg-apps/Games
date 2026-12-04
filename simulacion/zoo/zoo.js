@@ -12,7 +12,7 @@ import { autoSync, pullSlot, session as cloudSession } from '../shared/cloud.js'
 import { renderCloud, chooseSave } from '../shared/cloudui.js';
 import { thumbs, preview } from '../shared/thumbs.js';
 import { N as N0, ENTRANCE as ENTRANCE0, BIOMES, SIZES, SPECIES, ENRICH, enrichFor, BUILDINGS, PATH_PRICE, WAGES, FOOD_COST, SPONSOR, CARE, ANIMAL_NAMES, CARNIVORES, HYBRIDS, CROSSES, crossChild, TRAITS, ILLNESS, VET_VISIT, RESCUES, PREDATOR, CLIMATE, STAFF_NAMES, ROLES, REAL_SCALE } from './data.js';
-const sizeK = (sp) => REAL_SCALE[sp] ?? 1;
+const sizeK = (sp) => (REAL_SCALE[sp] ?? 1) * 1.35;
 
 const KEY = 'parque_save_v1';
 const SPEEDS = [0, 1, 3, 8]; // minutos de juego por segundo real
@@ -740,15 +740,16 @@ const ALL_MODELS = [...new Set(Object.values(SPECIES).flatMap((S) => Object.valu
 preloadModels(ALL_MODELS.map(modelFile)).then(() => { glbReady = true; for (const [, m] of animalMeshes) groups.animals.remove(m.g); animalMeshes.clear(); eng.dirty = true; });
 function modelName(sp, sex, seed = 0) { const M = SPECIES[sp]?.model || {}; const list = (sex === 'm' ? M.m : M.f) || M.any || M.f || M.m || []; return list[Math.abs(seed) % list.length]; }
 function tintModel(root, hex) { const c = new THREE.Color(hex); root.traverse((o) => { if (o.isMesh) { o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((x) => { const y = x.clone(); y.color.lerp(c, 0.6); return y; }); if (o.material.length === 1) o.material = o.material[0]; } }); }
+const VIS = 1.35;
 function glbAnimal(sp, sex = 'f', seed = 0) {
   const S = SPECIES[sp]; const name = modelName(sp, sex, seed); const gl = name && peek(modelFile(name)); if (!gl) return null;
-  const it = modelInstance(gl, { length: S.len || 1, yaw: S.yaw || 0 }); if (S.tint) tintModel(it.g, S.tint);
+  const it = modelInstance(gl, { length: (S.len || 1) * VIS, yaw: S.yaw || 0 }); // VIS: algo más grandes que en la realidad, como en los juegos de gestión, para verlos bien if (S.tint) tintModel(it.g, S.tint);
   it.glb = !S.static; it.isStatic = !!S.static; it.noWalk = !!S.noWalk; it.flier = !!S.flier; it.play(['Idle', 'Idle_A']); it.update(0.01); return it;
 }
 const idHash = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
 function animalModel(a) {
   const S = SPECIES[a.sp]; const m = glbAnimal(a.sp, a.sex, idHash(a.id)) || { g: new THREE.Group(), placeholder: true };
-  if (!eng.hq) { const [L, , W] = S.body; m.g.add(blob(Math.max(W, 0.25) * 1.9, Math.max(L, 0.3) * 1.5, 0.36)); }
+  { const [L, , W] = S.body; m.g.add(blob(Math.max(W, 0.25) * 1.9 * VIS, Math.max(L, 0.3) * 1.5 * VIS, eng.hq ? 0.28 : 0.38)); } // sombra bajo los pies: se distinguen mejor del suelo
   return m;
 }
 function syncAnimals(t) {

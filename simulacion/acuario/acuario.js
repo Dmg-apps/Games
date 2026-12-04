@@ -198,6 +198,7 @@ const RW = 6 * (st.shopLevel || 0), CX = RW / 2;
 const maxTanks = () => MAX_TANKS + 3 * (st.shopLevel || 0);
 const SHOP_LEVELS = [{ price: 3000, rep: 5 }, { price: 8000, rep: 12 }];
 const eng = new Engine(canvas, { target: [CX, 0.8, 0.5], dist: 15, minDist: 2.2, maxDist: 70, bounds: 10 + RW, pitch: 0.55, yaw: 0.35 });
+const FOV0 = eng.camera.fov;
 const overviewDist = () => eng.fitDist(13 + RW * 0.85), tankDist = () => eng.fitDist(3.8);
 eng.cam.dist = overviewDist();
 const S3 = eng.scene;
@@ -506,6 +507,7 @@ function swim(t) {
         else if (f?.trait === 'sociable' && rec.fish.size > 1) { const o = pick([...rec.fish.values()].filter((q) => q !== m)); m.tx = o.x + rnd(-0.2, 0.2); m.ty = o.y + rnd(-0.1, 0.1); m.tz = o.z + rnd(-0.15, 0.15); }
         else { m.tx = rnd(-(TW / 2 - 0.35), TW / 2 - 0.35); m.ty = rnd(0.3, TH - 0.35); m.tz = rnd(-(TD / 2 - 0.3), TD / 2 - 0.3); }
         m.tx = Math.max(-(TW / 2 - 0.25), Math.min(TW / 2 - 0.25, m.tx)); m.ty = Math.max(0.2, Math.min(TH - 0.25, m.ty)); m.tz = Math.max(-(TD / 2 - 0.2), Math.min(TD / 2 - 0.2, m.tz));
+        if (close === tid && m.mode === 'swim') { m.tz = rnd(-0.25, 0.2); if (Math.abs(m.tx - m.x) < 0.6) m.tx = Math.max(-(TW / 2 - 0.3), Math.min(TW / 2 - 0.3, m.x + (Math.random() < 0.5 ? -1 : 1) * rnd(0.8, 1.6))); } // de lado, a lo ancho
         if (m.mode === 'bottom' || m.mode === 'crawl') m.ty = m.gy; // viven en el fondo
         if (m.mode === 'upright' || m.mode === 'drift') m.ty = Math.max(0.55, m.ty);
       }
@@ -536,13 +538,17 @@ function fishWorld(fid) { for (const rec of tankGroups.values()) { const m = rec
 function enterClose(tid) {
   const i = st.tanks.findIndex((t) => t.id === tid); if (i < 0) return;
   close = tid; followId = null; entering = true; sheet.close(); entering = false; focusTank = tid;
-  const t = st.tanks[i], { x, z } = tankPos(t); eng.cam.follow = null; eng.cam.min = 0.6; eng.cam.minPitch = -0.1;
-  eng.cam.tx = new THREE.Vector3(x, STAND + TH * 0.45, z); eng.cam.distT = eng.fitDist(3.25); eng.cam.pitchT = 0.05;
+  // vista de pecera: de frente, casi plana, el acuario llena la pantalla y los peces nadan de lado
+  const t = st.tanks[i], { x, z } = tankPos(t); eng.cam.follow = null; eng.cam.min = 1.2;
+  if (!eng._rot0) eng._rot0 = eng.rotate; eng.rotate = () => {}; eng.camera.fov = 13; eng.camera.updateProjectionMatrix();
+  eng.cam.minPitch = eng.cam.maxPitch = 0.02; eng.cam.pitchT = 0.02;
+  eng.cam.tx = new THREE.Vector3(x, STAND + TH * 0.5, z); eng.cam.distT = eng.fitDist(TW * 1.04); document.body.classList.add('tankview');
   eng.cam.yawT = tankYaw(t) + Math.round((eng.cam.yaw - tankYaw(t)) / (Math.PI * 2)) * Math.PI * 2;
   $('#closebar').hidden = false; $('#camctl').hidden = true; renderCloseBar(); hud();
 }
 function exitClose() {
-  close = null; followId = null; eng.cam.follow = null; eng.cam.min = 2.2; eng.cam.minPitch = 0.15;
+  close = null; followId = null; eng.cam.follow = null; eng.cam.min = 2.2; eng.cam.minPitch = 0.15; eng.cam.maxPitch = 1.35;
+  if (eng._rot0) eng.rotate = eng._rot0; eng.camera.fov = FOV0; eng.camera.updateProjectionMatrix(); document.body.classList.remove('tankview');
   $('#closebar').hidden = true; $('#fishcard').hidden = true; $('#camctl').hidden = false;
   focusTank = null; eng.cam.pitchT = 0.55; eng.cam.tx = new THREE.Vector3(0, 0.8, 0.5); eng.cam.distT = overviewDist(); hud();
 }
@@ -878,7 +884,7 @@ if (!st.requests.length) newRequest();
 hud();
 Sound.init('acuario');
 $('#fishcard').addEventListener('click', (ev) => { const b = ev.target.closest('[data-med]'); if (b) { medicine(tankOf(b.dataset.med)); closeCard(true); } });
-window.reef = { eng, THREE, tick, get st() { return st; } };
+window.reef = { eng, THREE, enterClose, exitClose, tick, get st() { return st; } };
 
 // Al abrir: si en otro dispositivo hay una partida más reciente, se ofrece (o se recupera sola si aquí no había ninguna)
 function cloudCheck() {

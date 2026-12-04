@@ -18,7 +18,7 @@ export class GlbPeople {
     const shown = list.slice(0, this.max); const seen = new Set();
     for (const p of shown) {
       seen.add(p.id); let r = this.map.get(p.id);
-      if (!r) { const gl = peek(PEOPLE_FILES[Math.floor(Math.abs(p.id) * 1e6) % PEOPLE_FILES.length]); r = modelInstance(gl, { height: p.kid ? 0.6 : 0.84 }); r.g.add(blob(0.36, 0.36, 0.3)); const skin = skinMat(p.skin); r.g.traverse((o) => { o.castShadow = false; if (o.isMesh) { const fx = (m) => (m && (m.name === 'Skin' || m.name === 'Face') ? skin : m); o.material = Array.isArray(o.material) ? o.material.map(fx) : fx(o.material); } }); this.scene.add(r.g); this.map.set(p.id, r); }
+      if (!r) { const gl = peek(PEOPLE_FILES[Math.floor(Math.abs(p.id) * 1e6) % PEOPLE_FILES.length]); r = modelInstance(gl, { height: p.kid ? 0.66 : 0.92 }); r.g.add(blob(0.36, 0.36, 0.3)); const skin = skinMat(p.skin); r.g.traverse((o) => { o.castShadow = false; if (o.isMesh) { const fx = (m) => (m && (m.name === 'Skin' || m.name === 'Face') ? skin : m); o.material = Array.isArray(o.material) ? o.material.map(fx) : fx(o.material); } }); this.scene.add(r.g); this.map.set(p.id, r); }
       const v = r.px != null && dt > 0 ? Math.hypot(p.x - r.px, p.z - r.pz) / dt : 0; r.px = p.x; r.pz = p.z; r.v = (r.v || 0) + (v - (r.v || 0)) * Math.min(1, dt * 5); const walk = r.v > 0.08; r.play(walk ? ['Walk', 'walk'] : ['Idle', 'idle'], { speed: walk ? Math.max(0.6, Math.min(3, r.v / 0.75)) : 1 }); r.update(dt);
       r.g.position.set(p.x + 0.5, 0.05, p.z + 0.5); r.g.rotation.y = p.dir || 0;
     }

@@ -209,3 +209,5 @@ body.sheet-open .goalpill { display: none; }
 .modal-box .mclose:active { transform: scale(0.9); }
 .mbody > h2:first-child, .mbody > .host:first-child { padding-right: 40px; }
 .mbody > .actions:last-child:not([style*="column"]) { position: sticky; bottom: -20px; z-index: 2; margin: 14px -20px -20px; padding: 14px 20px calc(20px + var(--safe-b) * 0); background: linear-gradient(rgba(255, 252, 247, 0), var(--card-solid) 28%); }
+/* Acuario: vista de pecera (de frente), con el entorno oscurecido como en un expositor */
+body.tankview .vignette { background: radial-gradient(ellipse 72% 42% at 50% 46%, rgba(0,0,0,0) 62%, rgba(6, 18, 34, 0.72) 100%); }
