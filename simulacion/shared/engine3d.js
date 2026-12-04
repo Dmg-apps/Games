@@ -61,7 +61,7 @@ export class Engine {
   // ---------- cámara ----------
   focus(x, z, dist = null, instant = false) { const t = new THREE.Vector3(x, 0, z); if (instant) { this.cam.target.copy(t); this.cam.tx = null; } else this.cam.tx = t; if (dist) this.cam.distT = dist; this.dirty = true; }
   pan(dx, dy) {
-    this.cam.tx = null; const k = this.cam.dist * 0.0021, y = this.cam.yaw;
+    this.cam.tx = null; const k = this.cam.dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 0.00687, y = this.cam.yaw;
     this.cam.target.x += (-Math.cos(y) * dx - Math.sin(y) * dy * 1.4) * k;
     this.cam.target.z += (Math.sin(y) * dx - Math.cos(y) * dy * 1.4) * k;
     const b = this.cam.bounds; this.cam.target.x = Math.max(-b, Math.min(b, this.cam.target.x)); this.cam.target.z = Math.max(-b, Math.min(b, this.cam.target.z));
@@ -122,7 +122,7 @@ export class Engine {
     this.onFrame?.(dt, t);
     const camMoving = this.cam.tx || this.cam.yawT != null || this.cam.distT || this.cam.pitchT != null || t - this.lastInput < 1200;
     const following = !!this.cam.follow;
-    const fps = camMoving ? (this.hq ? 60 : 30) : following || this.activity === 'close' ? 24 : this.activity === 'busy' ? 20 : this.activity === 'calm' ? 10 : 4;
+    const fps = camMoving ? (this.hq ? 60 : 30) : following || this.activity === 'close' ? 30 : this.activity === 'busy' ? (this.hq ? 40 : 30) : this.activity === 'calm' ? 12 : 4;
     if (this.dirty || t - this.lastRender >= 1000 / fps - 2) {
       this.lastRender = t; this.dirty = false;
       this.updateCamera(); this.onBeforeRender?.(t / 1000);

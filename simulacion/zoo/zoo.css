@@ -209,3 +209,9 @@ body.zoo .hrow { display: flex; gap: 10px; align-items: flex-start; padding: 8px
 body.zoo .hrow .hic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; flex: none; }
 body.zoo .hrow .ht { color: var(--ink-3); font-weight: 800; font-size: 12px; min-width: 38px; padding-top: 4px; }
 body.zoo .seg button { display: inline-flex; align-items: center; gap: 6px; } body.zoo .seg button .ic { font-size: 15px; }
+/* pincel de terreno */
+body.zoo .terrchips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+body.zoo .tchip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--line); font-size: 12.5px; font-weight: 800; }
+body.zoo .tchip i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+body.zoo .tchip.on { background: var(--ink); color: #fff; }
+body.zoo .toolbar .info:has(.terrchips) { border-radius: 22px; padding: 8px 8px 8px 10px; }

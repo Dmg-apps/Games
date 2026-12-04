@@ -84,6 +84,15 @@ function biomeClash(a, b) { if (a === b) return null; if (Math.abs(CLIMATE[a] - 
 function clashNear(x, z, n, biome, skip) { for (const e of st.enclosures) { if (e === skip) continue; const why = biomeClash(biome, e.biome); if (why && x <= e.x + e.n && e.x <= x + n && z <= e.z + e.n && e.z <= z + n) return `${BIOMES[biome].label} y ${BIOMES[e.biome].label.toLowerCase()} no pueden ir pegados: ${why}. Deja al menos una casilla entre ellos.`; } return null; }
 function canPlaceEnclosure(x, z, n) { for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (!inGrid(x + i, z + j) || occupied(x + i, z + j)) return false; return true; }
 const animalsIn = (e) => st.animals.filter((a) => a.enc === e.id);
+// Suelo preferido de cada hábitat y especie (0-1). Las casillas sin pintar valen como suelo propio del hábitat.
+const TERRAIN_PREF = { granja: { hierba: 1, tierra: 0.9, barro: 0.6, arena: 0.4, grava: 0.3, hojas: 0.4 }, pradera: { hierba: 1, tierra: 0.6, arena: 0.4, grava: 0.3, barro: 0.2, hojas: 0.3 }, bosque: { hojas: 1, tierra: 0.7, hierba: 0.6, grava: 0.4, barro: 0.4, arena: 0.2 } };
+const SPECIES_TERRAIN = { cerdo: { barro: 1, tierra: 0.9 }, gallina: { tierra: 1, arena: 0.9, hierba: 0.8 }, lobo: { hojas: 1 }, zorro: { hojas: 1, tierra: 0.9 }, ciervo: { hojas: 1, hierba: 0.9 }, caballo: { hierba: 1, arena: 0.7 }, oveja: { hierba: 1 } };
+const FENCES = { madera: { label: 'Madera', price: 0, desc: 'La de siempre, según el hábitat.' }, piedra: { label: 'Muro de piedra', price: 25, desc: 'Sólido y bonito. A los visitantes les encanta.', appeal: 0.06 }, metal: { label: 'Valla metálica', price: 15, desc: 'Se ve bien a los animales a través de la rejilla.', appeal: 0.04 }, seto: { label: 'Seto', price: 20, desc: 'Da intimidad: los animales tímidos están más tranquilos.', calm: 6 } };
+function terrainScore(e, sp) {
+  const P = { ...TERRAIN_PREF[e.biome], ...(SPECIES_TERRAIN[sp] || {}) }; let tot = 0, n = 0;
+  for (let i = 0; i < e.n; i++) for (let j = 0; j < e.n; j++) { const t = (e.terrain || {})[pk(e.x + i, e.z + j)]; if (t === 'agua') continue; tot += t ? P[t] ?? 0.2 : 0.75; n++; }
+  return n ? tot / n : 0.75;
+}
 function animalHappy(a) {
   const e = st.enclosures.find((q) => q.id === a.enc); const S = SPECIES[a.sp]; if (!e) return 0;
   const mates = animalsIn(e); const same = mates.filter((m) => m.sp === a.sp).length;
@@ -92,6 +101,8 @@ function animalHappy(a) {
   let h = a.hunger * 0.35 + (e.biome === S.biome ? 25 : 0) + Math.min(1, space) * 18 + Math.min(1, enrich / 3) * 12 + (S.social ? (same >= 2 ? 10 : 0) : 10);
   if (space < 0.6) h -= 15;
   if (mates.some((m) => eats(m.sp, a.sp))) h -= 30; // vive con miedo a un depredador
+  h += (terrainScore(e, a.sp) - 0.6) * 25; // suelo que le gusta
+  if (e.fence === 'seto' && (a.trait === 'timido' || (a.trust ?? 100) < 50)) h += FENCES.seto.calm;
   return clamp(h);
 }
 function encHappy(e) { const as = animalsIn(e); return as.length ? as.reduce((t, a) => t + a.happy, 0) / as.length : 0; }
@@ -157,7 +168,7 @@ function visitorArrive(v) {
   if (t.enc && !v.seen.has(t.enc)) {
     const e = st.enclosures.find((q) => q.id === t.enc); if (e) {
       v.seen.add(t.enc); const as = animalsIn(e).filter((a) => !(a.den && a.state === 'hide')); comment(v, e, as); if (!as.length && Math.random() < 0.4) speak(v, pick(['¿Dónde están? Se habrán escondido', 'No se ve a nadie…', 'Shh, están dentro del refugio']));
-      const appeal = as.reduce((s, a) => s + SPECIES[a.sp].appeal * (a.baby ? 1.5 : 1) * (0.5 + (a.trust ?? 100) / 200), 0);
+      const appeal = as.reduce((s, a) => s + SPECIES[a.sp].appeal * (a.baby ? 1.5 : 1) * (0.5 + (a.trust ?? 100) / 200), 0) * (1 + (FENCES[e.fence]?.appeal || 0) * 3);
       v.happy = clamp(v.happy + Math.min(30, appeal * 1.6) * (encHappy(e) / 100) + (encHappy(e) < 35 ? -6 : 0) + as.filter((a) => a.trait === 'presumido' || a.trait === 'curioso').length * 3);
     }
   }
@@ -554,12 +565,16 @@ function offline() {
 
 // ---------- dibujo 3D ----------
 const canvas = $('#stage');
-const eng = new Engine(canvas, { target: [N / 2, 0, N / 2 + 2], dist: 26, maxDist: 90, bounds: N, pitch: 0.9 });
-eng.cam.dist = eng.fitDist(11); eng.cam.pitch = eng.cam.pitchT = 0.82;
+// Vista isométrica clásica de juego de gestión: cámara en diagonal, casi sin perspectiva, inclinación fija y giros de 90°
+const ISO_PITCH = 0.6;
+const eng = new Engine(canvas, { target: [N / 2, 0, N / 2 + 2], dist: 50, minDist: 8, maxDist: 170, bounds: N, pitch: ISO_PITCH, fov: 16, yaw: Math.PI / 4 });
+eng.camera.far = 700; eng.camera.updateProjectionMatrix();
+eng.cam.dist = eng.fitDist(12); eng.cam.pitch = ISO_PITCH; eng.cam.minPitch = eng.cam.maxPitch = ISO_PITCH;
+eng.rotate = () => {}; // sin giro libre con dos dedos: se gira con los botones, de 90 en 90 grados
 const S3 = eng.scene;
 // Paisaje: luz cálida, sombras, niebla en el horizonte, campo y bosque alrededor del parque
 setAnimalDetail(eng.hq ? 0.75 : 0.5);
-Look.setupLook(eng, { cx: N / 2, cz: N / 2, size: N * 0.78, height: 30, fog: { color: '#d4eaf4', near: 45, far: 140 } });
+Look.setupLook(eng, { cx: N / 2, cz: N / 2, size: N * 0.78, height: 30, fog: { color: '#d4eaf4', near: 110, far: 330 } });
 const parkGround = new THREE.Mesh(new THREE.PlaneGeometry(N + 1, N + 1), new THREE.MeshLambertMaterial({ map: World.lawnTex(N) }));
 parkGround.rotation.x = -Math.PI / 2; parkGround.position.set(N / 2, 0, N / 2); parkGround.receiveShadow = true; S3.add(parkGround);
 { const hg = new THREE.Mesh(new THREE.CircleGeometry(140, 48), new THREE.MeshLambertMaterial({ map: World.meadowTex(140 / 4) })); hg.rotation.x = -Math.PI / 2; hg.position.set(N / 2, -0.02, N / 2); hg.receiveShadow = true; S3.add(hg); }
@@ -915,13 +930,25 @@ eng.onAfterRender = () => overlay();
 
 // ---------- herramientas ----------
 const view = { tool: null, opt: null, ghost: null, erase: false };
-function setTool(tool, opt = null) { view.tool = tool; view.opt = opt; view.erase = false; showGhost(null); renderToolInfo(); }
+function setTool(tool, opt = null) { if (view.tool === 'terrain' && view.opt) view.terrOpt = view.opt; view.tool = tool; view.opt = opt; view.erase = false; showGhost(null); renderToolInfo(); }
 function showGhost(spec) {
   const g = groups.ghost; g.clear(); view.ghost = spec; if (!spec) { eng.dirty = true; return; }
   const ok = spec.ok; const m = new THREE.Mesh(new THREE.BoxGeometry(spec.w, 0.08, spec.h), new THREE.MeshBasicMaterial({ color: ok ? 0x46d28c : 0xf05050, transparent: true, opacity: 0.55, depthWrite: false }));
   m.position.set(spec.x + spec.w / 2, 0.1, spec.z + spec.h / 2); g.add(m); eng.dirty = true;
 }
 function tileAt(sx, sy) { const p = eng.ground(sx, sy); return p ? { x: Math.floor(p.x), z: Math.floor(p.z) } : null; }
+// Pincel de terreno dentro de los recintos (el agua crea charcas que se unen)
+const TERRAIN_PRICE = 5;
+function paintTerrain(t) {
+  if (!t) return; const e = encAt(t.x, t.z); if (!e) return; const type = view.opt || 'hierba'; const k = pk(t.x, t.z); e.terrain ||= {};
+  const cur = e.terrain[k], item = e.items.find((i) => i.x === t.x && i.z === t.z);
+  if (cur === type || (type === 'agua' && item?.type === 'charca')) return;
+  if (item && item.type !== 'charca') return toast('Hay un objeto en esa casilla', 'info');
+  if (st.money < TERRAIN_PRICE) return toast('No hay dinero suficiente', 'warn');
+  spend('obras', TERRAIN_PRICE);
+  if (type === 'agua') { e.items.push({ type: 'charca', x: t.x, z: t.z }); e.terrain[k] = 'agua'; }
+  else { if (item?.type === 'charca') e.items = e.items.filter((i) => i !== item); e.terrain[k] = type; }
+}
 function paintPath(t) {
   if (!t || !inGrid(t.x, t.z)) return;
   const key = pk(t.x, t.z);
@@ -1016,14 +1043,15 @@ function armMove(target) { closeModal(); sheet.close(); setTool('move', target);
 eng.onLongPress = (sx, sy) => { if (view.tool || modalOpen()) return false; return beginMove(moveTarget(sx, sy), sx, sy); };
 eng.onDragStart = (sx, sy) => {
   if (view.tool === 'move') return beginMove(view.opt, sx, sy);
-  if (view.tool === 'path') { paintPath(tileAt(sx, sy)); return true; } return false;
+  if (view.tool === 'path') { paintPath(tileAt(sx, sy)); return true; } if (view.tool === 'terrain') { paintTerrain(tileAt(sx, sy)); return true; } return false;
 };
-eng.onDragMove = (sx, sy) => { if (mv) return moveDrag(sx, sy); if (view.tool === 'path') paintPath(tileAt(sx, sy)); };
+eng.onDragMove = (sx, sy) => { if (mv) return moveDrag(sx, sy); if (view.tool === 'path') paintPath(tileAt(sx, sy)); if (view.tool === 'terrain') paintTerrain(tileAt(sx, sy)); };
 eng.onDragEnd = (cancel) => { if (mv) return endMove(cancel); hud(); save(); };
 eng.onTap = (sx, sy) => {
   if (modalOpen() || view.tool === 'move') return;
   const t = tileAt(sx, sy);
   if (view.tool === 'path') { paintPath(t); hud(); return; }
+  if (view.tool === 'terrain') { paintTerrain(t); hud(); return; }
   if (view.tool === 'enc' && t) {
     const n = SIZES[view.opt.size].n; const x = Math.min(N - n, Math.max(0, t.x - Math.floor(n / 2))), z = Math.min(N - n, Math.max(0, t.z - Math.floor(n / 2)));
     const clash = canPlaceEnclosure(x, z, n) ? clashNear(x, z, n, view.opt.biome) : null; const ok = canPlaceEnclosure(x, z, n) && !clash; showGhost({ x, z, w: n, h: n, ok });
@@ -1065,11 +1093,11 @@ let close = null, followId = null, cardT = 0, nestCard = null;
 function animalWorld(aid) { const m = animalMeshes.get(aid); return m ? m.g.position : null; }
 function enterClose(e) {
   close = e.id; followId = null; nestCard = null; sheet.close(); setTool(null); closeModal();
-  eng.cam.follow = null; eng.cam.min = 1.5; eng.cam.tx = new THREE.Vector3(e.x + e.n / 2, 0, e.z + e.n / 2); eng.cam.distT = eng.fitDist(e.n * 0.95); eng.cam.pitchT = 0.42;
+  eng.cam.follow = null; eng.cam.min = 3; eng.cam.minPitch = 0.25; eng.cam.maxPitch = 1.1; eng.cam.tx = new THREE.Vector3(e.x + e.n / 2, 0, e.z + e.n / 2); eng.cam.distT = eng.fitDist(e.n * 0.95); eng.cam.pitchT = 0.42;
   $('#closebar').hidden = false; document.body.classList.add('closeview'); renderCloseBar();
 }
 function exitClose() {
-  close = null; followId = null; nestCard = null; eng.cam.follow = null; eng.cam.min = 4; eng.cam.pitchT = 0.82; eng.cam.distT = eng.fitDist(11);
+  close = null; followId = null; nestCard = null; eng.cam.follow = null; eng.cam.min = 8; eng.cam.minPitch = eng.cam.maxPitch = ISO_PITCH; eng.cam.pitchT = ISO_PITCH; eng.cam.distT = eng.fitDist(12);
   $('#closebar').hidden = true; $('#animalcard').hidden = true; document.body.classList.remove('closeview');
 }
 function followAnimal(aid) { followId = aid; nestCard = null; eng.follow(() => (followId ? animalWorld(followId) : null)); eng.cam.distT = Math.min(eng.cam.dist, eng.fitDist(3.2)); cardT = 0; animalCardTick(true); if (close) renderCloseBar(); }
@@ -1202,6 +1230,7 @@ function hud() {
 function renderToolInfo() {
   const el = $('#toolinfo'); if (!view.tool) { el.hidden = true; return; } el.hidden = false;
   let txt = '';
+  if (view.tool === 'terrain') txt = `<span class="terrchips">${Object.entries(World.TERRAIN).map(([k, T]) => `<button class="tchip ${view.opt === k ? 'on' : ''}" data-tt="${k}"><i style="background:${T.color}"></i>${T.label}</button>`).join('')}</span><span class="hint" style="width:100%;text-align:center">Arrastra el dedo dentro de un recinto · ${TERRAIN_PRICE} € por casilla</span>`;
   if (view.tool === 'path') txt = `${icon('path')} ${view.erase ? 'Borrar caminos: arrastra el dedo' : `Caminos: arrastra el dedo · ${PATH_PRICE} € por casilla`} <button class="btn sm alt" id="ti_erase">${view.erase ? 'Construir' : 'Borrar'}</button>`;
   if (view.tool === 'enc') txt = `${icon('fence')} Recinto ${SIZES[view.opt.size].label.toLowerCase()} de ${BIOMES[view.opt.biome].label.toLowerCase()} · toca el terreno ${view.pending ? `<button class="btn sm mint" id="ti_ok">Construir · ${eur(SIZES[view.opt.size].price)}</button>` : ''}`;
   if (view.tool === 'animal') txt = `${icon('paw')} Toca el recinto donde vivirá: ${SPECIES[view.opt].label} (adopción ${eur(Math.round(SPECIES[view.opt].price * 0.5))})`;
@@ -1210,6 +1239,7 @@ function renderToolInfo() {
   if (view.tool === 'build') txt = `${icon('shop')} Toca una casilla libre${BUILDINGS[view.opt].cat === 'Tiendas' ? ' junto a un camino' : ''}: ${BUILDINGS[view.opt].label}`;
   el.innerHTML = `${txt}<button class="x" id="ti_x" aria-label="Terminar">${icon('x')}</button>`;
   $('#ti_x').onclick = () => setTool(null);
+  document.querySelectorAll('[data-tt]').forEach((b) => (b.onclick = () => { view.opt = b.dataset.tt; renderToolInfo(); }));
   const er = $('#ti_erase'); if (er) er.onclick = () => { view.erase = !view.erase; renderToolInfo(); };
   const ok = $('#ti_ok'); if (ok) ok.onclick = () => {
     const p = view.pending; const price = SIZES[view.opt.size].price; if (st.money < price) return toast('No hay dinero suficiente', 'warn');
@@ -1325,20 +1355,29 @@ function renderPanel() {
     b.querySelector('#reset').onclick = () => confirm('Se borrará tu parque. ¿Empezar de cero?', () => { localStorage.removeItem(KEY); st = newPark(); visitors = []; sig = {}; sheet.close(); hud(); save(); });
   }
 }
+function fenceModal(e) {
+  const len = e.n * 4; const cur = e.fence || 'madera';
+  const bx = modal(`<h2>${icon('fence')} Valla del recinto</h2><p class="hint">Cambiarla cuesta según su largo (${len} tramos).</p><div class="list">${Object.entries(FENCES).map(([k, F]) => `<button class="li" data-fn="${k}" ${k === cur ? 'disabled' : ''}><span class="tilebox">${icon(k === 'seto' ? 'leaf' : 'fence')}</span><div style="flex:1;text-align:left"><b>${F.label}</b><div class="hint">${F.desc}</div></div><b>${k === cur ? 'Actual' : eur(F.price * len)}</b></button>`).join('')}</div><div class="actions"><button class="btn alt" id="fx">Cancelar</button></div>`);
+  bx.querySelector('#fx').onclick = closeModal;
+  bx.querySelectorAll('[data-fn]').forEach((b) => (b.onclick = () => { const k = b.dataset.fn, c = FENCES[k].price * len; if (st.money < c) return toast('No hay dinero suficiente', 'warn'); spend('obras', c); e.fence = k; closeModal(); toast(`Valla cambiada: ${FENCES[k].label.toLowerCase()}`, 'good', 'fence'); hud(); save(); }));
+}
 function encCard(e) {
   const eph = zooPhotos(st.animals.filter((a) => a.enc === e.id).map((a) => a.sp));
   const as = animalsIn(e); const happy = Math.round(encHappy(e));
-  const box2 = modal(`<h2>Recinto de ${BIOMES[e.biome].label.toLowerCase()}</h2><p class="hint">${e.n}×${e.n} · ${e.items.length} objetos · ánimo medio ${happy}%</p>
+  const tsc = as.length ? Math.round(as.reduce((t, a) => t + terrainScore(e, a.sp), 0) / as.length * 100) : Math.round(terrainScore(e, null) * 100);
+  const box2 = modal(`<h2>Recinto de ${BIOMES[e.biome].label.toLowerCase()}</h2><p class="hint">${e.n}×${e.n} · ${e.items.length} objetos · ánimo medio ${happy}% · suelo adecuado ${tsc}%${tsc < 70 ? ' (pinta el suelo que les gusta)' : ''}</p>
     <div class="list">${as.map((a) => `<div class="li">${zimg(eph[a.sp], SPECIES[a.sp].biome, a.baby ? 46 : 58)}<div style="flex:1;min-width:0"><b>${esc(a.name)}</b> <button class="renbtn" data-ren="${a.id}" aria-label="Cambiar nombre">${icon('pencil')}</button> <span class="hint">${spLabel(a)}${a.baby ? ' (cría)' : ''} · ${a.sex === 'm' ? '♂' : '♀'}</span> <span class="trait">${traitLabel(a)}</span>
       <div class="hint">Hambre ${Math.round(a.hunger)}% · Feliz ${Math.round(a.happy)}%${e.biome !== SPECIES[a.sp].biome ? ' · hábitat equivocado' : ''}</div>${a.sick ? `<div class="sickrow" style="margin-top:4px">${icon('alert')}<span style="flex:1">${ILLNESS[a.sick.kind]}</span><button class="btn sm coral" data-vet="${a.id}">Curar · ${eur(VET_VISIT)}</button></div>` : ''}</div><button class="btn sm alt" data-mva="${a.id}" aria-label="Mover">${icon('move')}</button><button class="btn sm alt" data-sell="${a.id}">Vender</button></div>`).join('') || '<p class="hint">Aún no hay animales. Ve a Animales y toca este recinto.</p>'}</div>
     ${crossSection(e)}
-    <div class="actions" style="flex-direction:column"><button class="btn" id="seeclose">${icon('eye')} Ver de cerca</button><button class="btn coral" id="feed" ${as.length ? '' : 'disabled'}>${icon('food')} Dar de comer (${as.length * 5} €)</button>${e.items.length ? `<div class="chips" style="justify-content:center">${e.items.map((it, i) => `<button class="chip" data-mvi="${i}">${icon('move')} ${ENRICH[it.type].label}</button>`).join('')}</div>` : ''}<button class="btn alt" id="mvenc">${icon('move')} Mover recinto</button><p class="hint" style="text-align:center;margin:0">También puedes mantener pulsado cualquier recinto, objeto, tienda o animal y arrastrarlo.</p><button class="btn alt" id="demo">${icon('trash')} Derribar recinto</button><button class="btn alt" id="close">Cerrar</button></div>`);
+    <div class="actions" style="flex-direction:column"><button class="btn" id="seeclose">${icon('eye')} Ver de cerca</button><button class="btn coral" id="feed" ${as.length ? '' : 'disabled'}>${icon('food')} Dar de comer (${as.length * 5} €)</button>${e.items.length ? `<div class="chips" style="justify-content:center">${e.items.map((it, i) => `<button class="chip" data-mvi="${i}">${icon('move')} ${ENRICH[it.type].label}</button>`).join('')}</div>` : ''}<div class="row" style="gap:8px"><button class="btn alt" id="paint" style="flex:1">${icon('brush')} Pintar suelo</button><button class="btn alt" id="fence" style="flex:1">${icon('fence')} Valla: ${FENCES[e.fence || 'madera'].label.toLowerCase()}</button></div><button class="btn alt" id="mvenc">${icon('move')} Mover recinto</button><p class="hint" style="text-align:center;margin:0">También puedes mantener pulsado cualquier recinto, objeto, tienda o animal y arrastrarlo.</p><button class="btn alt" id="demo">${icon('trash')} Derribar recinto</button><button class="btn alt" id="close">Cerrar</button></div>`);
   box2.querySelector('#close').onclick = closeModal;
   box2.querySelectorAll('[data-vet]').forEach((x) => (x.onclick = () => { callVet(st.animals.find((q) => q.id === x.dataset.vet)); encCard(e); }));
   box2.querySelectorAll('[data-ren]').forEach((x) => (x.onclick = () => renameAnimal(st.animals.find((q) => q.id === x.dataset.ren), () => encCard(e))));
   box2.querySelectorAll('[data-cross]').forEach((x) => (x.onclick = () => { const [mid, fid] = x.dataset.cross.split('|'); doCross(st.animals.find((q) => q.id === mid), st.animals.find((q) => q.id === fid), e); }));
   box2.querySelector('#seeclose').onclick = () => enterClose(e);
   box2.querySelector('#mvenc').onclick = () => armMove({ kind: 'enc', ref: e });
+  box2.querySelector('#paint').onclick = () => { closeModal(); if (close) exitClose(); setTool('terrain', view.terrOpt || (e.biome === 'bosque' ? 'hojas' : 'hierba')); };
+  box2.querySelector('#fence').onclick = () => fenceModal(e);
   box2.querySelectorAll('[data-mvi]').forEach((x) => (x.onclick = () => armMove({ kind: 'item', ref: e.items[+x.dataset.mvi], enc: e })));
   box2.querySelectorAll('[data-mva]').forEach((x) => (x.onclick = () => armMove({ kind: 'animal', ref: st.animals.find((a) => a.id === x.dataset.mva) })));
   box2.querySelector('#feed').onclick = () => { if (st.money < as.length * 5) return toast('No hay dinero suficiente', 'warn'); spend('extra', as.length * 5); putFood(e); closeModal(); toast('Has dejado comida en el recinto', 'good', 'food'); hud(); };
@@ -1417,7 +1456,7 @@ document.querySelector('#tools').innerHTML = [['path', 'path', 'Caminos'], ['enc
 document.querySelector('#tools').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'path') { sheet.close(); setTool(view.tool === 'path' ? null : 'path'); hud(); } else openPanel(b.dataset.t); };
 $('#money .badge').innerHTML = icon('coin'); $('#clock .badge').innerHTML = icon('sun'); $('#fame .badge').innerHTML = icon('star'); $('#back a').innerHTML = icon('home');
 $('#camctl').innerHTML = `<button class="glass" data-r="1">${icon('rotate')}</button><button class="glass" data-r="-1" style="transform:scaleX(-1)">${icon('rotate')}</button>`;
-$('#camctl').onclick = (e) => { const b = e.target.closest('button'); if (b) eng.spin(+b.dataset.r * Math.PI / 4); };
+$('#camctl').onclick = (e) => { const b = e.target.closest('button'); if (b) eng.spin(+b.dataset.r * Math.PI / 2); };
 sheet.onClose = () => hud();
 
 // ---------- bucle ----------
@@ -1426,7 +1465,7 @@ eng.onFrame = (dt) => {
   if (mv && mv.sx != null) { const { dx, dy } = edgePan(mv.sx, mv.sy); if (dx || dy) { eng.pan(dx, dy); eng.lastInput = performance.now(); moveDrag(mv.sx, mv.sy); } }
   const paused = modalOpen() || st.speed === 0;
   if (!paused) { let g = dt * SPEEDS[st.speed]; while (g > 0) { const s = Math.min(g, 2); tick(s); g -= s; } }
-  eng.activity = close ? 'close' : paused ? 'idle' : visitors.length && eng.cam.dist < 22 ? 'busy' : 'calm';
+  eng.activity = close ? 'close' : paused ? 'idle' : st.animals.length || visitors.length ? 'busy' : 'calm'; // con animales moviéndose, fluido
   if (close) { animalCardTick(); if (uiT > 0.45) renderCloseBar(); }
   uiT += dt; saveT += dt;
   if (uiT > 0.5) { uiT = 0; hud(); if (sheet.name === 'staff' || sheet.name === 'info') { /* refresco ligero */ } }

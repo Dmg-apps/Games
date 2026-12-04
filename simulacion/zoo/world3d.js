@@ -98,9 +98,29 @@ const geos = () => once('fgeo', () => ({
 function inst(geo, material, mats) { const m = new THREE.InstancedMesh(geo, material, Math.max(1, mats.length)); mats.forEach((x, i) => m.setMatrixAt(i, x)); m.castShadow = true; m.receiveShadow = true; return m; }
 
 // Recinto completo: suelo, camino de tierra junto a la valla, bordillo de piedra y valla
+// ---------- suelos que se pintan casilla a casilla ----------
+export const TERRAIN = {
+  hierba: { label: 'Hierba', color: '#8cc05a', dots: ['#a6d276', '#6f9e48', '#9acb6c'] },
+  tierra: { label: 'Tierra', color: '#a8865a', dots: ['#8e6e46', '#c0a070', '#9a7a50'] },
+  hojas: { label: 'Hojarasca', color: '#7a8a44', dots: ['#a86a30', '#c8903a', '#5e7a38', '#8a5a2a'] },
+  barro: { label: 'Barro', color: '#6e5038', dots: ['#5a4030', '#80604a', '#4e3828'] },
+  arena: { label: 'Arena', color: '#e2cf96', dots: ['#d4bc80', '#efe0b0', '#c8b070'] },
+  grava: { label: 'Grava', color: '#a8a49a', dots: ['#8a867c', '#c4c0b6', '#76726a'] },
+  agua: { label: 'Agua', color: '#4a9ad0', dots: [] },
+};
+const terrainCanvas = (t) => once('tc-' + t, () => { const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'), T = TERRAIN[t], R = seeded(t.length * 17 + 3);
+  x.fillStyle = T.color; x.fillRect(0, 0, 48, 48); for (let i = 0; i < 160; i++) { x.fillStyle = T.dots[i % T.dots.length] || T.color; x.globalAlpha = 0.4 + R() * 0.5; const s2 = t === 'grava' ? 2.5 : t === 'hojas' ? 3 : 1.6; x.fillRect(R() * 48, R() * 48, s2, t === 'hierba' ? 4 : s2); } x.globalAlpha = 1; return c; });
+// Suelo del recinto: el del hábitat, con las casillas pintadas encima
+function enclosureGroundTex(e) {
+  const n = e.n, P = 48, cv = document.createElement('canvas'); cv.width = cv.height = n * P; const x = cv.getContext('2d');
+  const base = biomeTex(e.biome).image; for (let i = 0; i < n; i += 2) for (let j = 0; j < n; j += 2) x.drawImage(base, i * P, j * P, P * 2, P * 2);
+  for (const [k, t] of Object.entries(e.terrain || {})) { if (t === 'agua' || !TERRAIN[t]) continue; const [tx, tz] = k.split(',').map(Number); const i = tx - e.x, j = tz - e.z; if (i < 0 || j < 0 || i >= n || j >= n) continue;
+    x.save(); x.beginPath(); x.roundRect(i * P - 2, j * P - 2, P + 4, P + 4, 10); x.clip(); x.drawImage(terrainCanvas(t), i * P - 2, j * P - 2, P + 4, P + 4); x.restore(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
 export function enclosureBase(e) {
   const g = new THREE.Group(), n = e.n, cx = e.x + n / 2, cz = e.z + n / 2;
-  const top = biomeTex(e.biome).clone(); top.needsUpdate = true; top.repeat.set(n / 2, n / 2);
+  const top = enclosureGroundTex(e);
   const side = lam('#9a8a70');
   const ground = new THREE.Mesh(new THREE.BoxGeometry(n - 0.04, 0.06, n - 0.04), [side, side, new THREE.MeshLambertMaterial({ map: top }), side, side, side]);
   ground.position.set(cx, 0.03, cz); ground.receiveShadow = true; ground.userData.ground = true; g.add(ground);
@@ -110,7 +130,9 @@ export function enclosureBase(e) {
   for (const [px, pz, ry] of [[cx, e.z + w / 2, 0], [cx, e.z + n - w / 2, Math.PI], [e.x + w / 2, cz, -Math.PI / 2], [e.x + n - w / 2, cz, Math.PI / 2]]) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(n - 0.06, w), em); p.rotation.set(-Math.PI / 2, 0, ry); p.position.set(px, 0.062, pz); p.renderOrder = 1; g.add(p);
   }
-  // valla
+  // valla: madera (según el hábitat), piedra, metal o seto
+  const kind = e.fence || 'madera';
+  if (kind !== 'madera') { g.add(fenceOther(e, kind)); return g; }
   const F = FENCE[e.biome] || FENCE.granja, G = geos(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const posts = [], caps = [], rails = [], curbs = [];
   const seen = new Set();
@@ -300,5 +322,32 @@ export function gateReal() {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const board = new THREE.Mesh(new RoundedBoxGeometry(1.5, 0.44, 0.07, 2, 0.02), [wood, wood, wood, wood, new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }), wood]); board.position.set(0, 2.08, 0.02); g.add(board);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+// Otras vallas: muro de piedra, valla metálica de rejilla o seto
+const gridTex = () => once('grid', () => { const t = tex(64, (x, s) => { x.clearRect(0, 0, s, s); x.strokeStyle = '#3a4048'; x.lineWidth = 3; for (let i = 0; i <= s; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, s); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(s, i); x.stroke(); } }); return t; });
+function fenceOther(e, kind) {
+  const g = new THREE.Group(), n = e.n, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), segs = [], posts = [], seen = new Set();
+  for (let i = 0; i < n; i++) for (const [x, z, rot] of [[e.x + i + 0.5, e.z, 0], [e.x + i + 0.5, e.z + n, 0], [e.x, e.z + i + 0.5, Math.PI / 2], [e.x + n, e.z + i + 0.5, Math.PI / 2]]) { q.setFromAxisAngle(up, rot); segs.push({ x, z, q: q.clone() }); }
+  for (let i = 0; i <= n; i++) for (const [x, z] of [[e.x + i, e.z], [e.x + i, e.z + n], [e.x, e.z + i], [e.x + n, e.z + i]]) { const k = x + ',' + z; if (!seen.has(k)) { seen.add(k); posts.push([x, z]); } }
+  const S = new THREE.Vector3(1, 1, 1);
+  if (kind === 'piedra') {
+    const wall = new RoundedBoxGeometry(1.02, 0.5, 0.2, 2, 0.04).translate(0, 0.25, 0), cap = new RoundedBoxGeometry(1.06, 0.07, 0.26, 2, 0.02).translate(0, 0.53, 0);
+    const R = seeded(e.x * 31 + e.z);
+    g.add(inst(wall, lam('#a8a296'), segs.map((sg) => m4.compose(new THREE.Vector3(sg.x, 0, sg.z), sg.q, S).clone())), inst(cap, lam('#8e897e'), segs.map((sg) => m4.compose(new THREE.Vector3(sg.x, 0, sg.z), sg.q, S).clone())));
+    const stones = new RoundedBoxGeometry(0.22, 0.12, 0.04, 1, 0.02), sm = []; segs.forEach((sg) => { for (let k = 0; k < 3; k++) { const v = new THREE.Vector3((R() - 0.5) * 0.8, 0.1 + R() * 0.3, 0.105).applyQuaternion(sg.q); m4.compose(v.add(new THREE.Vector3(sg.x, 0, sg.z)), sg.q, S); sm.push(m4.clone()); const v2 = new THREE.Vector3((R() - 0.5) * 0.8, 0.1 + R() * 0.3, -0.105).applyQuaternion(sg.q); sm.push(m4.compose(v2.add(new THREE.Vector3(sg.x, 0, sg.z)), sg.q, S).clone()); } });
+    const st2 = inst(stones, lam('#c2bcae'), sm); st2.castShadow = false; g.add(st2);
+  } else if (kind === 'metal') {
+    const post = new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6).translate(0, 0.5, 0), bar = new THREE.CylinderGeometry(0.02, 0.02, 1, 5).rotateZ(Math.PI / 2);
+    g.add(inst(post, lam('#4a5058'), posts.map(([x, z]) => m4.makeTranslation(x, 0, z).clone())));
+    g.add(inst(bar, lam('#4a5058'), segs.map((sg) => m4.compose(new THREE.Vector3(sg.x, 0.98, sg.z), sg.q, S).clone())));
+    const panel = new THREE.PlaneGeometry(1, 0.92).translate(0, 0.5, 0); const pm = new THREE.MeshLambertMaterial({ map: gridTex(), transparent: true, side: THREE.DoubleSide, alphaTest: 0.3 }); pm.map.repeat.set(4, 4);
+    const im = inst(panel, pm, segs.map((sg) => m4.compose(new THREE.Vector3(sg.x, 0, sg.z), sg.q, S).clone())); im.castShadow = false; g.add(im);
+  } else if (kind === 'seto') {
+    const R = seeded(e.x * 7 + e.z * 3); const bush = new RoundedBoxGeometry(0.5, 0.7, 0.42, 2, 0.16).translate(0, 0.35, 0), bm = [], bm2 = [];
+    segs.forEach((sg) => { for (const o of [-0.25, 0.25]) { const v = new THREE.Vector3(o, 0, 0).applyQuaternion(sg.q).add(new THREE.Vector3(sg.x, 0, sg.z)); const sc = new THREE.Vector3(1.05, 0.85 + R() * 0.3, 1); (R() < 0.5 ? bm : bm2).push(m4.compose(v, sg.q, sc).clone()); } });
+    g.add(inst(bush, lam('#3f7d3a'), bm), inst(bush, lam('#4f8f42'), bm2));
+  }
   return g;
 }
