@@ -1,3 +1,4 @@
+import * as RF from './realfish.js';
 // Arrecife: cría peces, cuida los acuarios y lleva tu tienda.
 import { Engine, THREE, mat, blob, box, canvasTexture } from '../shared/engine3d.js';
 import * as Look from '../shared/look.js';
@@ -199,6 +200,7 @@ const maxTanks = () => MAX_TANKS + 3 * (st.shopLevel || 0);
 const SHOP_LEVELS = [{ price: 3000, rep: 5 }, { price: 8000, rep: 12 }];
 const eng = new Engine(canvas, { target: [CX, 0.8, 0.5], dist: 15, minDist: 2.2, maxDist: 70, bounds: 10 + RW, pitch: 0.55, yaw: 0.35 });
 const FOV0 = eng.camera.fov;
+RF.fishEnvironment(eng);
 const overviewDist = () => eng.fitDist(13 + RW * 0.85), tankDist = () => eng.fitDist(3.8);
 eng.cam.dist = overviewDist();
 const S3 = eng.scene;
@@ -385,6 +387,12 @@ function critterMesh(f) {
 }
 function fishMesh(f) {
   if (spOf(f) !== 'pez') return critterMesh(f);
+  { // pez realista (realfish.js)
+    const s = 0.13 * f.g.s * (f.adult ? 1 : 0.55);
+    const R = RF.buildRealFish({ hex: COLORS[f.g.c].hex, hex2: f.g.p === 3 ? COLORS[(f.g.c + 3) % COLORS.length].hex : null, pattern: f.g.p, fin: f.g.f, glow: !!f.g.glow, s, adult: f.adult });
+    R.g.userData.fish = f.id; R.g.traverse((o) => { o.userData.fish = f.id; o.castShadow = false; });
+    return Object.assign(R, { x: rnd(-1, 1), y: f.adult ? rnd(0.3, 1.1) : rnd(0.2, 0.5), z: rnd(-0.4, 0.4), tx: 0, ty: 0.6, tz: 0, sp: f.adult ? rnd(0.25, 0.5) : rnd(0.18, 0.3) });
+  }
   const g = new THREE.Group(); const s = 0.13 * f.g.s * (f.adult ? 1 : 0.55);
   const m = new THREE.MeshLambertMaterial({ map: fishTexture(f.g), transparent: !f.adult, opacity: f.adult ? 1 : 0.82, emissive: f.g.glow ? new THREE.Color(COLORS[f.g.c].hex).multiplyScalar(0.55) : new THREE.Color(0) });
   const body = new THREE.Mesh(fishBody(), m); body.scale.set(s * 0.5, s * 0.78, s * 1.4); g.add(body);
@@ -416,7 +424,9 @@ const decoColor = (type, ci = 0) => { const p = DECOS[type]?.colors; return p ? 
 function decoMesh(type, i, pos, ci = 0) {
   const g = new THREE.Group(); const x = pos ? pos[0] : -1.1 + (i % 5) * 0.55, z = pos ? pos[1] : -0.35 + (i % 2) * 0.3; g.position.set(x, 0.12, z);
   const C = decoColor(type, ci);
-  if (type === 'planta') { g.userData.sway = []; for (let k = 0; k < 9; k++) { const pv = new THREE.Group(); const a = k / 9 * Math.PI * 2; pv.position.set(Math.cos(a) * 0.05, 0, Math.sin(a) * 0.04); const l = new THREE.Mesh(leafGeo(0.5 + (k % 4) * 0.12, k), mat(k % 3 ? C : lighten(C, 0.25), { side: THREE.DoubleSide })); l.rotation.y = a; pv.add(l); pv.rotation.z = Math.cos(a) * 0.18; pv.rotation.x = Math.sin(a) * 0.18; pv.userData.base = pv.rotation.z; g.add(pv); g.userData.sway.push(pv); } }
+  if (type === 'planta') { g.add(RF.realPlant(C, i * 7 + Math.round((x + 2) * 10), ['vallisneria', 'espada', 'helecho'][i % 3])); return g; }
+  if (type === 'roca') { g.add(RF.realRocks(C, i * 3 + 1)); return g; }
+  if (type === 'planta__old') { g.userData.sway = []; for (let k = 0; k < 9; k++) { const pv = new THREE.Group(); const a = k / 9 * Math.PI * 2; pv.position.set(Math.cos(a) * 0.05, 0, Math.sin(a) * 0.04); const l = new THREE.Mesh(leafGeo(0.5 + (k % 4) * 0.12, k), mat(k % 3 ? C : lighten(C, 0.25), { side: THREE.DoubleSide })); l.rotation.y = a; pv.add(l); pv.rotation.z = Math.cos(a) * 0.18; pv.rotation.x = Math.sin(a) * 0.18; pv.userData.base = pv.rotation.z; g.add(pv); g.userData.sway.push(pv); } }
   if (type === 'roca') for (let k = 0; k < 3; k++) { const r = Look.rock(0.09 + k * 0.035, k === 1 ? tone(C, 0.85) : C, k + 3); r.position.x = k * 0.13 - 0.13; r.position.z = (k % 2) * 0.08; r.rotation.y = k * 1.7; g.add(r); }
   if (type === 'castillo') { const b = box(0.35, 0.35, 0.3, C); b.position.y = 0.17; g.add(b); const door = box(0.1, 0.14, 0.02, '#2a2a34'); door.position.set(0, 0.07, 0.15); g.add(door); for (const sx of [-0.15, 0.15]) { const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 8), mat(tone(C, 0.94))); tw.position.set(sx, 0.25, 0); g.add(tw); const c = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 8), mat(ci === 3 ? '#3a5a9a' : ci === 1 ? '#a04a7a' : '#c05a4a')); c.position.set(sx, 0.57, 0); g.add(c); } }
   if (type === 'cofre') { const b = box(0.3, 0.16, 0.2, C, 0.02); b.position.y = 0.08; g.add(b); const band = box(0.31, 0.03, 0.21, '#c9a24a'); band.position.y = 0.12; g.add(band); const lid = box(0.3, 0.06, 0.2, lighten(C, 0.12)); lid.position.set(0, 0.2, -0.05); lid.rotation.x = -0.6; g.add(lid); const gold = box(0.24, 0.05, 0.14, '#f5c842'); gold.position.y = 0.17; g.add(gold); }
@@ -433,9 +443,9 @@ function buildTank(t, i) {
   const stand = new THREE.Mesh(new THREE.BoxGeometry(TW + 0.2, STAND, TD + 0.2), standMat); stand.position.y = STAND / 2; stand.castShadow = true; stand.receiveShadow = true; g.add(stand);
   for (const sx of [-0.75, 0.75]) { const door = box(1.35, STAND - 0.16, 0.02, '#5a3a22'); door.position.set(sx, STAND / 2, TD / 2 + 0.105); door.material = doorMat; g.add(door); const kn = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), mat('#d8c8a0')); kn.position.set(sx + (sx < 0 ? 0.55 : -0.55), STAND / 2, TD / 2 + 0.13); g.add(kn); }
   const inner = new THREE.Group(); inner.position.y = STAND + 0.02; g.add(inner);
-  const sandSide = new THREE.MeshLambertMaterial({ map: gravel }); const sand = new THREE.Mesh(new THREE.BoxGeometry(TW - 0.06, 0.12, TD - 0.06), [sandSide, sandSide, sandSide, sandSide, sandSide, sandSide]); sand.position.y = 0.06; inner.add(sand);
+  const sandSide = RF.gravelMat(); const sand = new THREE.Mesh(new THREE.BoxGeometry(TW - 0.06, 0.12, TD - 0.06), sandSide); sand.receiveShadow = true; sand.position.y = 0.06; inner.add(sand);
   const caus = new THREE.Mesh(new THREE.PlaneGeometry(TW - 0.08, TD - 0.08), new THREE.MeshBasicMaterial({ map: caustic, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 })); caus.rotation.x = -Math.PI / 2; caus.position.y = 0.125; inner.add(caus);
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(TW - 0.06, TH - 0.1), new THREE.MeshBasicMaterial({ map: backdrop })); back.position.set(0, TH / 2, -TD / 2 + 0.035); inner.add(back);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(TW - 0.06, TH - 0.1), new THREE.MeshBasicMaterial({ map: RF.backdropTex() })); back.position.set(0, TH / 2, -TD / 2 + 0.035); inner.add(back);
   for (let k = 0; k < 3; k++) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.35 + k * 0.1, TH - 0.2), new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: has('luces') ? 0.5 : 0.28, side: THREE.DoubleSide })); sh.position.set(-0.8 + k * 0.8, TH / 2, -0.1 + k * 0.12); sh.rotation.z = 0.12 - k * 0.08; inner.add(sh); }
   const surface = new THREE.Mesh(new THREE.PlaneGeometry(TW - 0.08, TD - 0.08), new THREE.MeshLambertMaterial({ map: ripple, transparent: true, opacity: 0.55, depthWrite: false })); surface.rotation.x = -Math.PI / 2; surface.position.y = TH - 0.11; inner.add(surface);
   const water = new THREE.Mesh(new THREE.BoxGeometry(TW - 0.06, TH - 0.15, TD - 0.06), new THREE.MeshLambertMaterial({ color: 0x5ab4e8, transparent: true, opacity: 0.28, depthWrite: false })); water.position.y = (TH - 0.15) / 2 + 0.04; inner.add(water);
@@ -446,7 +456,8 @@ function buildTank(t, i) {
   const shine = new THREE.Mesh(new THREE.PlaneGeometry(0.12, TH * 0.85), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false })); shine.position.set(-TW / 2 + 0.35, TH / 2, TD / 2 + 0.005); shine.rotation.z = -0.25; inner.add(shine);
   const lamp = box(TW * 0.9, 0.06, 0.25, has('luces') ? '#ffe8a0' : '#3a3f55'); lamp.position.y = TH + 0.06; inner.add(lamp);
   g.add(blob(TW + 0.8, TD + 0.8, 0.35));
-  const rec = { g, inner, water, glass, fish: new Map(), deco: new THREE.Group(), bubbles: [], sig: '' }; inner.add(rec.deco);
+  const life = RF.waterLife(TW, TH, TD); inner.add(life.group);
+  const rec = { g, inner, water, glass, life, fish: new Map(), deco: new THREE.Group(), bubbles: [], sig: '' }; inner.add(rec.deco);
   tankGroups.set(t.id, rec); eng.shadowsDirty?.(); return rec;
 }
 function syncTanks(t0) {
@@ -470,6 +481,7 @@ function syncTanks(t0) {
     if (!t.breeding && rec.eggs) { rec.inner.remove(rec.eggs); rec.eggs = null; }
     // agua más verde si está sucia
     rec.water.material.color.setHSL(0.55 - (100 - t.clean) * 0.0016, 0.6, 0.6 - (100 - t.clean) * 0.002);
+    if (rec.life && (close === t.id || eng.hq)) rec.life.update(t0);
     for (const b of rec.bubbles) { const k = (t0 * 0.4 + b.userData.o) % 1; b.position.set(b.userData.x + Math.sin(k * 9) * 0.03, 0.15 + k * (TH - 0.3), b.userData.z); }
     // peces
     const ids = new Set();
@@ -518,22 +530,22 @@ function swim(t) {
       m.g.position.set(m.x, m.y + (low ? 0 : Math.sin(t * (m.mode === 'drift' ? 1.1 : 2) + m.sp * 10) * (m.mode === 'drift' ? 0.06 : 0.02)), m.z);
       if (m.mode !== 'drift') { const yaw = Math.atan2(dx, dz) + (m.kind === 'cangrejo' ? Math.PI / 2 : 0); let a = yaw - m.g.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); m.g.rotation.y += a * Math.min(1, dt * (m.mode === 'swim' ? 4 : 2)); } else m.g.rotation.y += dt * 0.1;
       m.g.rotation.z = sick ? (low ? 0.35 : 0.9) : 0;
-      if (m.anim) m.anim(t, d > 0.08); else m.tail.rotation.y = Math.sin(t * (8 + m.sp * 6)) * 0.45;
+      if (m.anim) m.anim(t, d > 0.08, sp / Math.max(1e-3, dt)); else m.tail.rotation.y = Math.sin(t * (8 + m.sp * 6)) * 0.45;
       if (m.pects) m.pects.forEach((pv, i) => (pv.rotation.y = Math.sin(t * 6 + i * 3) * 0.5));
     }
     for (const d of rec.deco.children) if (d.userData.sway) d.userData.sway.forEach((pv, i) => (pv.rotation.z = pv.userData.base + Math.sin(t * 1.3 + i) * 0.08));
     if (rec.eggs) rec.eggs.children.forEach((e, i) => e.scale.setScalar(1 + Math.sin(t * 2 + i) * 0.06));
   }
 }
-eng.onBeforeRender = (t) => { syncTanks(t); swim(t); caustic.offset.set(Math.sin(t * 0.3) * 0.1, t * 0.03); ripple.offset.set(t * 0.02, Math.cos(t * 0.4) * 0.05); if (close) closeCard(); };
+eng.onBeforeRender = (t) => { RF.tickFish(t); syncTanks(t); swim(t); caustic.offset.set(Math.sin(t * 0.3) * 0.1, t * 0.03); ripple.offset.set(t * 0.02, Math.cos(t * 0.4) * 0.05); if (close) closeCard(); };
 // luz según la hora
-function light() { const h = hourOf(st.time); const night = h < 7 || h >= 21; eng.hemi.intensity = night ? 0.6 : 1.1; eng.sun.intensity = night ? 0.4 : 1.5; document.body.style.background = night ? 'linear-gradient(#1a2148,#3b3f72)' : 'linear-gradient(#bfe6f0,#e6f2f6)'; if (S3.fog) S3.fog.color.set(night ? '#3b3f72' : '#e6f2f6'); }
+function light() { const h = hourOf(st.time); const night = h < 7 || h >= 21; eng.hemi.intensity = night ? 0.6 : 1.1; eng.sun.intensity = night ? 0.4 : 1.5; document.body.style.background = night ? 'linear-gradient(#1a2148,#3b3f72)' : 'linear-gradient(#bfe6f0,#e6f2f6)'; if (S3.fog && !close) S3.fog.color.set(night ? '#3b3f72' : '#e6f2f6'); }
 
 // ---------- interfaz ----------
 const sheet = new Sheet();
 let focusTank = null;
 // ---------- vista de cerca ----------
-let close = null, followId = null, entering = false, cardT = 0;
+let close = null, followId = null, entering = false, cardT = 0, fog0 = null;
 function fishWorld(fid) { for (const rec of tankGroups.values()) { const m = rec.fish.get(fid); if (m) { const v = new THREE.Vector3(); m.g.getWorldPosition(v); return v; } } return null; }
 function enterClose(tid) {
   const i = st.tanks.findIndex((t) => t.id === tid); if (i < 0) return;
@@ -543,11 +555,15 @@ function enterClose(tid) {
   if (!eng._rot0) eng._rot0 = eng.rotate; eng.rotate = () => {}; eng.camera.fov = 13; eng.camera.updateProjectionMatrix();
   eng.cam.minPitch = eng.cam.maxPitch = 0.02; eng.cam.pitchT = 0.02;
   eng.cam.tx = new THREE.Vector3(x, STAND + TH * 0.5, z); eng.cam.distT = eng.fitDist(TW * 1.04); document.body.classList.add('tankview');
+  fog0 ||= { c: S3.fog.color.clone(), n: S3.fog.near, f: S3.fog.far }; const dd = eng.fitDist(TW * 1.04); S3.fog.color.set('#1a5a78'); S3.fog.near = dd + 0.4; S3.fog.far = dd + 9;
+  for (const r of tankGroups.values()) { r.water.material.opacity = 0.07; r.glass.material.opacity = 0.05; }
   eng.cam.yawT = tankYaw(t) + Math.round((eng.cam.yaw - tankYaw(t)) / (Math.PI * 2)) * Math.PI * 2;
   $('#closebar').hidden = false; $('#camctl').hidden = true; renderCloseBar(); hud();
 }
 function exitClose() {
   close = null; followId = null; eng.cam.follow = null; eng.cam.min = 2.2; eng.cam.minPitch = 0.15; eng.cam.maxPitch = 1.35;
+  if (fog0) { S3.fog.color.copy(fog0.c); S3.fog.near = fog0.n; S3.fog.far = fog0.f; }
+  for (const r of tankGroups.values()) { r.water.material.opacity = 0.28; r.glass.material.opacity = 0.12; }
   if (eng._rot0) eng.rotate = eng._rot0; eng.camera.fov = FOV0; eng.camera.updateProjectionMatrix(); document.body.classList.remove('tankview');
   $('#closebar').hidden = true; $('#fishcard').hidden = true; $('#camctl').hidden = false;
   focusTank = null; eng.cam.pitchT = 0.55; eng.cam.tx = new THREE.Vector3(0, 0.8, 0.5); eng.cam.distT = overviewDist(); hud();
