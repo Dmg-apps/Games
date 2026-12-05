@@ -235,6 +235,7 @@ let MAN = null;
 export let PHOTOS = {
   tetra: ['neon1'], guppy: ['guppy1', 'guppy2', 'guppy3'], betta: ['betta2', 'betta3', 'betta5'], angel: ['angel1', 'angel2', 'angel3'],
   disco: ['disc1', 'disc2', 'disc4'], goldfish: ['gold1', 'gold2', 'gold4'], payaso: ['clown1'], barbo: ['barb6', 'barb4', 'barb5'],
+  gamba: ['gamba2', 'gamba3'], caracol: ['caracol1', 'caracol2'], cangrejo: ['cangrejo1'], globo: ['globo2'], caballito: ['caballo1'], medusa: ['medusa1'],
 };
 const texL = new THREE.TextureLoader();
 const ptex = new Map();
@@ -259,16 +260,15 @@ function photoGeo(k) {
 const FIXED = new Set(['goldfish', 'payaso', 'barbo', 'tetra']);
 const hueOf = (hex) => { const h = {}; new THREE.Color(hex).getHSL(h); return h; };
 export function hasPhoto(kind) { return !!(MAN && (PHOTOS[kind] || []).some((k) => MAN[k] && ptex.has(k))); }
-export function buildPhotoFish({ hex, pattern = 0, fin = 0, glow = false, s = 0.13, adult = true, body: kind = 'tetra' }) {
-  const B = BODIES[kind] || BODIES.tetra; const list = (PHOTOS[kind] || []).filter((k) => MAN[k] && ptex.has(k)); const key = list[pattern % list.length]; const m = MAN[key];
-  const len = L * s * B.size * 1.12;
-  const target = hex ? hueOf(hex) : { h: m.hue, s: 1 }; const white = target.s < 0.3;
+function photoMat(key, kind, { hex, fin = 0, glow = false, adult = true, emis = 0.32, fixed = FIXED.has(kind), see = false, tint = 0 }) {
+  const m = MAN[key];
+  const target = hex ? hueOf(hex) : { h: m.hue, s: 1 }; const white = target.s < 0.3 || target.l > 0.85;
   let dh = white ? 0 : target.h - m.hue; dh -= Math.round(dh);
   // especies de colores fijos (carpín, payaso, barbo, tetra): solo matices cercanos a los suyos, para que sigan pareciendo reales
-  if (FIXED.has(kind)) dh = Math.max(-0.07, Math.min(0.07, dh));
+  if (fixed) dh = Math.max(-0.07, Math.min(0.07, dh));
   const uni = { uTime: shared.time, uAmp: { value: 0.01 }, uFreq: { value: 9 }, uPhase: { value: Math.random() * 6 }, uFin: { value: [1, 1.18, 1.35][fin] || 1 },
-    uHue: { value: dh }, uSat: { value: white ? 0.12 : 1 }, uVal: { value: white ? 1.25 : 1 }, uEmis: { value: glow ? 0.9 : 0.32 } };
-  const mat = new THREE.MeshStandardMaterial({ map: photoTex(key), alphaTest: 0.5, roughness: 0.42, metalness: 0, envMapIntensity: 0.8, transparent: !adult, opacity: adult ? 1 : 0.85 });
+    uHue: { value: dh }, uSat: { value: white ? (see ? 0.45 : 0.12) : 1 }, uVal: { value: white && !see ? 1.25 : 1 }, uEmis: { value: glow ? 0.9 : emis }, uTint: { value: new THREE.Color(hex || '#ffffff') }, uTintK: { value: tint } };
+  const mat = new THREE.MeshStandardMaterial({ map: photoTex(key), alphaTest: see ? 0.08 : 0.5, roughness: 0.42, metalness: 0, envMapIntensity: 0.8, transparent: see || !adult, opacity: see ? 0.7 : adult ? 1 : 0.85, depthWrite: !see, side: see ? THREE.DoubleSide : THREE.FrontSide, blending: THREE.NormalBlending });
   mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uAmp, uFreq, uPhase, uFin;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -276,15 +276,47 @@ float uu = clamp(0.5 - transformed.z, 0.0, 1.0);
 float tk = smoothstep(0.7, 1.0, uu); transformed.z -= tk * (uu - 0.7) * (uFin - 1.0) * 1.2; transformed.y *= 1.0 + tk * (uFin - 1.0) * 0.7;
 transformed.x += sin(uTime * uFreq - uu * 4.5 + uPhase) * uAmp * (uu * uu + 0.08);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uHue, uSat, uVal, uEmis;
+uniform float uHue, uSat, uVal, uEmis, uTintK; uniform vec3 uTint;
 vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)); vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y); return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x); }
 vec3 hsv2rgb(vec3 c){ vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.); return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 { vec3 lin = diffuseColor.rgb; vec3 sr = pow(max(lin, 0.0), vec3(1.0/2.2)); vec3 h = rgb2hsv(sr); float k = smoothstep(0.12, 0.35, h.y);
-  h.x = fract(h.x + uHue * k); h.y *= mix(1.0, uSat, k); h.z = min(1.0, h.z * mix(1.0, uVal, k)); diffuseColor.rgb = pow(hsv2rgb(h), vec3(2.2)); }`)
+  h.x = fract(h.x + uHue * k); h.y *= mix(1.0, uSat, k); h.z = min(1.0, h.z * mix(1.0, uVal, k)); diffuseColor.rgb = pow(hsv2rgb(h), vec3(2.2));
+  float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, uTint * min(1.0, lu * 3.2 + 0.03), uTintK); }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uEmis;'); };
   mat.customProgramCacheKey = () => 'photofish';
+  return { mat, uni };
+}
+export function buildPhotoFish({ hex, pattern = 0, fin = 0, glow = false, s = 0.13, adult = true, body: kind = 'tetra' }) {
+  const B = BODIES[kind] || BODIES.tetra; const list = (PHOTOS[kind] || []).filter((k) => MAN[k] && ptex.has(k)); const key = list[pattern % list.length]; const m = MAN[key];
+  const len = L * s * B.size * 1.12;
+  const { mat, uni } = photoMat(key, kind, { hex, fin, glow, adult });
   const g = new THREE.Group(); const mesh = new THREE.Mesh(photoGeo(key), mat); mesh.scale.setScalar(len); g.add(mesh);
   const anim = (t, moving, speed = 1) => { const amp = (moving ? 0.03 + Math.min(0.025, speed * 0.02) : 0.012); uni.uAmp.value += (amp - uni.uAmp.value) * 0.1; uni.uFreq.value = (moving ? 10 + speed * 6 : 5) * (B.speed > 1 ? 1.2 : 0.9); };
   return { g, tail: new THREE.Group(), pects: [], anim, kind: 'pez', mode: 'swim', speedK: B.speed };
+}
+
+// Invertebrados y especies raras con foto real: gamba, caracol, cangrejo, pez globo, caballito y medusa.
+// size = largo (o alto, en el caballito y la medusa) en unidades de la escena. Devuelve el grupo, su animación y la altura sobre la arena.
+const CRIT = { gamba: [2.3, 0, 1], caracol: [1.5, 0, 1], cangrejo: [2.9, 0, 0], globo: [2.8, 1, 0], caballito: [3.4, 0, 1], medusa: [2.1, 0, 1] }; // [tamaño, nada como pez, puede cambiar de color]
+export function buildPhotoCritter(sp, { hex, pattern = 0, s = 0.13, adult = true, glow = false }) {
+  const list = (PHOTOS[sp] || []).filter((k) => MAN[k] && ptex.has(k)); const key = list[pattern % list.length]; const m = MAN[key]; const [k, swim, free] = CRIT[sp];
+  const upright = sp === 'caballito' || sp === 'medusa'; const len = upright ? (s * k) / Math.max(m.aspect, 1) : s * k; const h = len * m.aspect;
+  const { mat, uni } = photoMat(key, sp, { hex, glow: glow && sp !== 'medusa', adult, fixed: !free, emis: sp === 'medusa' ? 0.12 : 0.3, see: sp === 'medusa', tint: sp === 'caballito' && hex ? 0.6 : 0 });
+  uni.uAmp.value = swim ? 0.012 : 0; const g = new THREE.Group(); const geo = photoGeo(key);
+  const mesh = new THREE.Mesh(geo, mat); mesh.scale.setScalar(len); g.add(mesh);
+  const ph = Math.random() * 6; let puff = 0, nextPuff = 8 + Math.random() * 20;
+  const anim = (t, moving, speed = 1) => {
+    if (sp === 'gamba') { mesh.position.y = Math.abs(Math.sin(t * (moving ? 9 : 2) + ph)) * len * 0.04; mesh.rotation.x = Math.sin(t * 1.3 + ph) * 0.05; }
+    else if (sp === 'caracol') { mesh.scale.set(len, len, len * (1 + Math.sin(t * 2 + ph) * 0.03)); }
+    else if (sp === 'cangrejo') { mesh.position.y = Math.abs(Math.sin(t * 12 + ph)) * len * (moving ? 0.035 : 0.004); mesh.rotation.z = Math.sin(t * 12 + ph) * (moving ? 0.04 : 0); }
+    else if (sp === 'caballito') { mesh.rotation.x = Math.sin(t * 0.8 + ph) * 0.08; mesh.position.y = Math.sin(t * 0.9 + ph) * len * 0.05; }
+    else if (sp === 'medusa') { const q = Math.max(0, Math.sin(t * 2.2 + ph)); mesh.scale.set(len * (1 - q * 0.12), len * (0.9 + q * 0.14), len * (1 - q * 0.12)); mesh.rotation.y = Math.PI / 2 - (g.parent ? g.parent.rotation.y : 0); } // siempre de cara al cristal
+    else if (sp === 'globo') {
+      if (t > nextPuff) { puff = t; nextPuff = t + 10 + Math.random() * 20; } const q = puff && t - puff < 3 ? Math.sin(Math.min(1, (t - puff) / 3) * Math.PI) : 0;
+      mesh.scale.set(len * (1 + q * 0.6), len * (1 + q * 0.45), len * (1 - q * 0.05));
+      const amp = moving ? 0.025 : 0.01; uni.uAmp.value += (amp - uni.uAmp.value) * 0.1; uni.uFreq.value = moving ? 8 + speed * 4 : 4;
+    }
+  };
+  return { g, anim, h, len };
 }

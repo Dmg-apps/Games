@@ -1,4 +1,4 @@
-Fotos de peces reales usadas en el Acuario
+Fotos de peces y otros animales reales usadas en el Acuario
 ==========================================
 Todas proceden de Wikimedia Commons (commons.wikimedia.org) con licencias libres.
 Cambios hechos: fondo recortado, girada/volteada, reescalada y montada sobre un modelo 3D;
@@ -25,6 +25,14 @@ clown1.webp    | File:Ocellaris clownfish bright.jpg                            
 barb4.webp     | File:Pethia conchonius Prachtbarbe.JPG                               | Usien                                     | CC0
 barb5.webp     | File:Rosy barb.jpg                                                   | Twowells                                  | Dominio público
 barb6.webp     | File:Puntius tetrazona BLEEKER.jpg (ilustración de Pieter Bleeker)   | Pieter Bleeker (1819–1878)                | Dominio público
+gamba2.webp    | File:Neocaridina heteropoda female.png                                | Pedro Doria Meunier                       | Dominio público
+gamba3.webp    | File:Blue dream Neocaridina davidi.jpg                                | Roth 1312                                 | CC BY 4.0
+caracol1.webp  | File:Caracol de aquário tropical.jpg                                  | Rcfernandes                               | Dominio público
+caracol2.webp  | File:Caracol de aquário tropical 2.jpg                                | Rcfernandes                               | Dominio público
+globo2.webp    | File:Green Spotted Puffer.jpg                                         | Greenspottedpuffer.net                    | Dominio público
+caballo1.webp  | File:Hippocampus kuda 274876032.jpg                                   | David Addis                               | CC0
+medusa1.webp   | File:Aurelia-aurita-3.jpg                                             | MartinThoma                               | CC0
+cangrejo1.webp | File:Geosesarma wongi.jpg                                             | Francis Seow-Choen                        | CC BY 4.0
 
 Licencias: CC BY 2.0 https://creativecommons.org/licenses/by/2.0/ · CC BY 2.5 https://creativecommons.org/licenses/by/2.5/
 CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/

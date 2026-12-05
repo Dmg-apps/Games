@@ -335,6 +335,13 @@ function eyesOn(g, s, pts) { for (const [x, y, z] of pts) { const e = new THREE.
 function critterMesh(f) {
   const sp = spOf(f), g = new THREE.Group(); const s = 0.13 * f.g.s * (f.adult ? 1 : 0.6); const col = COLORS[f.g.c].hex;
   const tail = new THREE.Group(); let anim = () => {}; let gy = 0.2;
+  if (RF.hasPhoto(sp)) { // foto real recortada (realfish.js)
+    const P = RF.buildPhotoCritter(sp, { hex: col, pattern: f.g.p, s: 0.13 * f.g.s * (f.adult ? 1 : 0.6), adult: f.adult, glow: !!f.g.glow });
+    g.add(P.g); anim = P.anim; gy = sp === 'caballito' ? 0.6 : sp === 'medusa' ? 0.8 : sp === 'globo' ? 0.5 : 0.085 + P.h * 0.5;
+    g.userData.fish = f.id; g.traverse((o) => { o.userData.fish = f.id; o.castShadow = false; });
+    const mode = SPECIES[sp].move; const low = mode === 'bottom' || mode === 'crawl';
+    return { g, tail, anim, kind: sp, mode, gy, x: rnd(-1, 1), y: low ? gy : rnd(0.4, 1.0), z: rnd(-0.4, 0.4), tx: 0, ty: low ? gy : 0.6, tz: 0, sp: { bottom: 0.18, crawl: 0.035, upright: 0.09, drift: 0.07, swim: 0.3 }[mode] * rnd(0.8, 1.2) };
+  }
   const add = (o, x = 0, y = 0, z = 0, parent = g) => { o.position.set(x, y, z); parent.add(o); return o; };
   if (sp === 'gamba') {
     const m = bodyMat(f, { opacity: 0.88 }); const segs = [];
@@ -628,7 +635,7 @@ function geneChips(g, sp = 'pez') { return `${sp !== 'pez' ? `<span class="chip"
 const photoKey = (sp, g, adult = true) => `${sp}|${g.c}|${g.p}|${g.f || 0}|${g.glow ? 1 : 0}|${adult ? 1 : 0}|${g.b ?? 0}`;
 function photoBuild(k) { const [sp, c, p, f, glow, ad, bb] = k.split('|'); const fake = { id: 'foto', g: { c: +c, p: +p, f: +f, s: 1, glow: glow === '1', b: +(bb || 0) }, adult: ad === '1' }; if (sp !== 'pez') fake.sp = sp; const m = fishMesh(fake); m.g.rotation.y = sp === 'cangrejo' ? 0 : -0.25; if (m.anim) m.anim(1.3, false); return m.g; }
 // Devuelve las fotos (data URL) de una lista de claves; se dibujan una vez y se guardan
-function photos(keys) { return thumbs('reef-photo2', [...new Set(keys)], photoBuild, { size: 120, dir: [1, 0.3, 0.45], fit: 0.68 }); }
+function photos(keys) { return thumbs('reef-photo3', [...new Set(keys)], photoBuild, { size: 120, dir: [1, 0.3, 0.45], fit: 0.68 }); }
 const photoOf = (f) => photoKey(spOf(f), f.g, f.adult);
 const imgTag = (src, size = 56, extra = '') => src ? `<img class="fphoto" src="${src}" alt="" style="width:${size}px;height:${size}px;${extra}">` : `<span class="tilebox">${icon('fish')}</span>`;
 function openTank(tid) {
