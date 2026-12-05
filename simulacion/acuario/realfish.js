@@ -18,14 +18,29 @@ export function fishEnvironment(eng) {
   const pm = new THREE.PMREMGenerator(eng.gl); eng.scene.environment = pm.fromScene(sc, 0.02).texture; eng.scene.environmentIntensity = 0.22; pm.dispose();
 }
 
-// ---------- cuerpo ----------
+// ---------- tipos de pez: forma, aletas, dibujo propio y forma de nadar ----------
+// H: alto, W: ancho (respecto al alto), peak: dónde es más alto (0 cabeza - 1 cola), ped: dónde empieza el pedúnculo de la cola
+export const BODIES = {
+  tetra: { label: 'Tetra', H: 0.5, W: 0.42, peak: 0.42, ped: 0.66, caudal: 'fork', dorsal: 'dorsal', dS: 0.8, anal: 0.9, size: 0.8, speed: 1.35, overlay: 'neon' },
+  guppy: { label: 'Guppy', H: 0.46, W: 0.5, peak: 0.35, ped: 0.6, caudal: 'fan', dorsal: 'dorsal', dS: 0.9, anal: 0.6, size: 0.75, speed: 1.1, tailK: 1.5 },
+  betta: { label: 'Betta', H: 0.5, W: 0.44, peak: 0.4, ped: 0.64, caudal: 'veil', dorsal: 'betta', dS: 1.5, anal: 2.4, analShape: 'betta', size: 1.05, speed: 0.6, tailK: 1.6 },
+  angel: { label: 'Pez ángel', H: 1.15, W: 0.28, peak: 0.42, ped: 0.6, caudal: 'lyre', dorsal: 'sail', dS: 1.6, anal: 2.0, analShape: 'sail', pelvic: 'long', size: 1.15, speed: 0.55, overlay: 'bars' },
+  disco: { label: 'Disco', H: 1.25, W: 0.3, peak: 0.45, ped: 0.78, caudal: 'round', dorsal: 'long', dS: 1.0, anal: 1.0, analShape: 'long', size: 1.2, speed: 0.5, round: true, overlay: 'wavy' },
+  goldfish: { label: 'Carpín dorado', H: 0.82, W: 0.72, peak: 0.4, ped: 0.7, caudal: 'double', dorsal: 'dorsal2', dS: 0.9, anal: 0.8, size: 1.15, speed: 0.6, round: true, tailK: 1.25 },
+  payaso: { label: 'Pez payaso', H: 0.66, W: 0.5, peak: 0.45, ped: 0.72, caudal: 'round', dorsal: 'clown', dS: 1.0, anal: 0.9, size: 0.95, speed: 0.9, round: true, overlay: 'bands' },
+  barbo: { label: 'Barbo', H: 0.74, W: 0.44, peak: 0.42, ped: 0.66, caudal: 'fork', dorsal: 'dorsal2', dS: 0.85, anal: 0.8, size: 0.9, speed: 1.15, overlay: 'barbs' },
+};
+export const BODY_KEYS = Object.keys(BODIES);
 const L = 2.8; // largo en unidades del pez (se escala luego)
-const hProf = (u) => { const a = Math.min(1, u * 1.25); return (0.22 + 0.78 * Math.pow(Math.sin(Math.PI * a * 0.5 + 0.05), 0.9)) * (1 - 0.82 * smooth(0.62, 1, u)) * 0.58; };
+const hProfB = (u, B) => { const front = B.round ? Math.pow(Math.sin(Math.min(1, u / (B.peak * 2)) * Math.PI / 2), 0.55) : 0.22 + 0.78 * Math.pow(Math.sin(Math.min(1, u / (B.peak * 2)) * Math.PI / 2), 0.9); return front * (1 - (B.ped > 0.75 ? 0.9 : 0.82) * smooth(B.ped, 1, u)) * B.H; };
+let CUR = BODIES.tetra;
+const hProf = (u) => hProfB(u, CUR);
 function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
-function bodyGeo() {
-  return once('body', () => {
+function bodyGeo(type = 'tetra') {
+  const B = BODIES[type] || BODIES.tetra;
+  return once('body-' + type, () => {
     const U = 40, V = 24, pos = [], uv = [], idx = [];
-    for (let i = 0; i <= U; i++) { const u = i / U; const h = Math.max(0.012, hProf(u)), w = h * 0.46 * (1 - 0.25 * u);
+    for (let i = 0; i <= U; i++) { const u = i / U; const h = Math.max(0.012, hProfB(u, B)), w = Math.min(h, 0.32) * B.W * (1 - 0.3 * u) * (B.round ? 1.05 : 1);
       for (let j = 0; j <= V; j++) { const a = (j / V) * Math.PI * 2 - Math.PI; const s = Math.sin(a), c = Math.cos(a);
         const y = s * h * (s < 0 ? 0.92 : 1.06) - (u < 0.08 ? (0.08 - u) * 0.6 : 0) * 0.3; // morro algo más bajo
         pos.push(c * w, y, L / 2 - u * L); uv.push(u, j / V); } }
@@ -34,8 +49,8 @@ function bodyGeo() {
   });
 }
 // Textura de la piel: u = de la cabeza a la cola (x), v = vuelta alrededor del cuerpo (y). v=0.25 vientre, v=0.75 lomo
-function skinTex(hex, hex2, pattern) {
-  return once(`skin-${hex}-${hex2}-${pattern}`, () => {
+function skinTex(hex, hex2, pattern, overlay = null) {
+  return once(`skin-${hex}-${hex2}-${pattern}-${overlay}`, () => {
     const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
     const base = new THREE.Color(hex), alt = new THREE.Color(hex2);
     for (let row = 0; row < H; row++) { const a = (row / H) * Math.PI * 2 - Math.PI, up = Math.sin(a);
@@ -46,6 +61,13 @@ function skinTex(hex, hex2, pattern) {
     // dibujo
     if (pattern === 1) { x.fillStyle = 'rgba(16,18,26,0.6)'; for (const u of [0.3, 0.46, 0.62]) for (const v of [0, 0.5, 1]) { x.beginPath(); x.ellipse(u * W, H * v, 11, H * 0.19, 0, 0, Math.PI * 2); x.fill(); } }
     if (pattern === 2) { for (let i = 0; i < 70; i++) { const u = 0.15 + Math.random() * 0.75, v = 0.35 + Math.random() * 0.3; x.fillStyle = `rgba(255,255,255,${0.55 + Math.random() * 0.35})`; for (const vv of [v, (v + 0.5) % 1]) { x.beginPath(); x.arc(u * W, vv * H, 2 + Math.random() * 4, 0, 7); x.fill(); } } }
+    // dibujo propio de cada tipo de pez
+    const sides = [0, 0.5, 1];
+    if (overlay === 'neon') { for (const v of [0.02, 0.52]) { const g2 = x.createLinearGradient(0.15 * W, 0, 0.85 * W, 0); g2.addColorStop(0, 'rgba(90,230,255,0.95)'); g2.addColorStop(0.65, 'rgba(60,170,255,0.9)'); g2.addColorStop(1, 'rgba(60,170,255,0)'); x.fillStyle = g2; x.fillRect(0.15 * W, H * (v + 0.06), 0.7 * W, H * 0.05); } x.fillStyle = 'rgba(230,40,50,0.75)'; for (const v of sides) x.fillRect(0.5 * W, H * (v - 0.09), 0.42 * W, H * 0.1); }
+    if (overlay === 'bands') { for (const u of [0.2, 0.5, 0.78]) for (const v of sides) { x.fillStyle = 'rgba(20,20,24,0.85)'; x.beginPath(); x.ellipse(u * W, H * v, u === 0.5 ? 22 : 18, H * 0.28, 0, 0, 7); x.fill(); x.fillStyle = 'rgba(255,255,255,0.97)'; x.beginPath(); x.ellipse(u * W, H * v, u === 0.5 ? 16 : 12, H * 0.27, 0, 0, 7); x.fill(); } }
+    if (overlay === 'bars') { x.fillStyle = 'rgba(20,22,30,0.55)'; for (const u of [0.18, 0.4, 0.62]) for (const v of sides) { x.beginPath(); x.ellipse(u * W, H * v, 9, H * 0.3, 0, 0, 7); x.fill(); } }
+    if (overlay === 'barbs') { x.fillStyle = 'rgba(10,12,16,0.8)'; for (const u of [0.16, 0.36, 0.56, 0.78]) for (const v of sides) { x.beginPath(); x.ellipse(u * W, H * v, 13, H * 0.26, 0, 0, 7); x.fill(); } }
+    if (overlay === 'wavy') { x.strokeStyle = 'rgba(40,90,200,0.6)'; x.lineWidth = 4; for (let r = 0; r < 16; r++) { x.beginPath(); for (let i = 0; i <= 40; i++) { const px = 0.1 * W + i / 40 * 0.8 * W, py = r * (H / 16) + Math.sin(i * 0.9 + r) * 4; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); } }
     // opérculo (la tapa de las agallas) y línea lateral
     x.strokeStyle = 'rgba(0,0,0,0.22)'; x.lineWidth = 3; x.beginPath(); x.arc(0.13 * W, H * 0.5, H * 0.32, -1.2, 1.2); x.stroke();
     x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 2; x.beginPath(); x.arc(0.15 * W, H * 0.5, H * 0.3, -1.1, 1.1); x.stroke();
@@ -69,6 +91,13 @@ function finShape(type) {
     if (type === 'caudal0') { sh.moveTo(0, 0); sh.bezierCurveTo(0.25, 0.15, 0.45, 0.42, 0.62, 0.55); sh.quadraticCurveTo(0.5, 0.1, 0.52, 0); sh.quadraticCurveTo(0.5, -0.1, 0.62, -0.55); sh.bezierCurveTo(0.45, -0.42, 0.25, -0.15, 0, 0); }
     else if (type === 'caudal1') { sh.moveTo(0, 0); sh.bezierCurveTo(0.4, 0.2, 0.8, 0.55, 1.1, 0.85); sh.quadraticCurveTo(0.7, 0.2, 0.68, 0); sh.quadraticCurveTo(0.7, -0.2, 1.1, -0.85); sh.bezierCurveTo(0.8, -0.55, 0.4, -0.2, 0, 0); }
     else if (type === 'caudal2') { sh.moveTo(0, 0); sh.bezierCurveTo(0.5, 0.55, 1.3, 1.0, 1.7, 0.75); sh.bezierCurveTo(1.55, 0.3, 1.75, -0.1, 1.6, -0.5); sh.bezierCurveTo(1.3, -1.05, 0.5, -0.6, 0, 0); }
+    else if (type === 'fan') { sh.moveTo(0, 0); sh.bezierCurveTo(0.5, 0.4, 1.1, 0.9, 1.25, 0.6); sh.bezierCurveTo(1.35, 0.2, 1.35, -0.2, 1.25, -0.6); sh.bezierCurveTo(1.1, -0.9, 0.5, -0.4, 0, 0); }
+    else if (type === 'lyre') { sh.moveTo(0, 0); sh.bezierCurveTo(0.4, 0.3, 0.9, 0.8, 1.6, 1.25); sh.quadraticCurveTo(0.8, 0.4, 0.75, 0); sh.quadraticCurveTo(0.8, -0.4, 1.6, -1.25); sh.bezierCurveTo(0.9, -0.8, 0.4, -0.3, 0, 0); }
+    else if (type === 'round') { sh.moveTo(0, 0); sh.bezierCurveTo(0.2, 0.3, 0.55, 0.45, 0.68, 0.25); sh.bezierCurveTo(0.76, 0.05, 0.76, -0.05, 0.68, -0.25); sh.bezierCurveTo(0.55, -0.45, 0.2, -0.3, 0, 0); }
+    else if (type === 'sail') { sh.moveTo(0, 0); sh.bezierCurveTo(0.05, 0.6, 0.15, 1.2, 0.35, 1.8); sh.quadraticCurveTo(0.55, 0.8, 0.95, 0); sh.closePath(); }
+    else if (type === 'betta') { sh.moveTo(0, 0); sh.bezierCurveTo(0.2, 0.5, 0.8, 0.9, 1.3, 0.7); sh.bezierCurveTo(1.2, 0.4, 1.1, 0.1, 1.15, 0); sh.closePath(); }
+    else if (type === 'long') { sh.moveTo(0, 0); sh.bezierCurveTo(0.2, 0.18, 1.0, 0.22, 1.5, 0.1); sh.lineTo(1.5, 0); sh.closePath(); }
+    else if (type === 'clown') { sh.moveTo(0, 0); sh.bezierCurveTo(0.1, 0.25, 0.3, 0.3, 0.45, 0.2); sh.bezierCurveTo(0.6, 0.35, 0.85, 0.35, 0.95, 0); sh.closePath(); }
     else if (type === 'dorsal') { sh.moveTo(0, 0); sh.bezierCurveTo(0.1, 0.35, 0.35, 0.55, 0.55, 0.45); sh.lineTo(0.75, 0); sh.closePath(); }
     else if (type === 'dorsal2') { sh.moveTo(0, 0); sh.bezierCurveTo(0.1, 0.7, 0.6, 1.0, 1.0, 0.8); sh.lineTo(1.1, 0); sh.closePath(); }
     else { sh.moveTo(0, 0); sh.bezierCurveTo(0.15, 0.2, 0.4, 0.28, 0.5, 0.15); sh.lineTo(0.45, -0.05); sh.closePath(); }
@@ -81,37 +110,42 @@ const eyeTex = (iris) => once('eye-' + iris, () => { const S = 128, cv = documen
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; });
 
 // Pez completo. hex: color del gen; pattern 0-3; fin 0-3; glow; s: escala; adult
-export function buildRealFish({ hex, hex2, pattern = 0, fin = 0, glow = false, s = 0.13, adult = true }) {
-  const g = new THREE.Group(); const k = s / 1; // el cuerpo mide L*k de largo
+export function buildRealFish({ hex, hex2, pattern = 0, fin = 0, glow = false, s = 0.13, adult = true, body: kind = 'tetra' }) {
+  const B = BODIES[kind] || BODIES.tetra; CUR = B;
+  const g = new THREE.Group(); const k = s * B.size; // el cuerpo mide L*k de largo
   const uni = { uTime: shared.time, uAmp: { value: 0.05 }, uFreq: { value: 9 }, uPhase: { value: Math.random() * 6 }, uLen: { value: L } };
-  const bodyM = new THREE.MeshPhysicalMaterial({ map: skinTex(hex, hex2 || hex, pattern), bumpMap: scaleBump(), bumpScale: 0.6, roughness: 0.38, metalness: 0.0, clearcoat: 0.55, clearcoatRoughness: 0.28,
+  const bodyM = new THREE.MeshPhysicalMaterial({ map: skinTex(hex, hex2 || hex, pattern, B.overlay), bumpMap: scaleBump(), bumpScale: 0.6, roughness: 0.38, metalness: 0.0, clearcoat: 0.55, clearcoatRoughness: 0.28,
     iridescence: 0.18, iridescenceIOR: 1.4, iridescenceThicknessRange: [250, 420], emissive: glow ? new THREE.Color(hex).multiplyScalar(0.5) : new THREE.Color(hex).multiplyScalar(0.06), sheen: 0.6, sheenColor: new THREE.Color('#ffffff'), sheenRoughness: 0.4, transparent: !adult, opacity: adult ? 1 : 0.85 });
   bodyM.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uAmp, uFreq, uPhase, uLen;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat uu = clamp((uLen * 0.5 - transformed.z) / uLen, 0.0, 1.0);\ntransformed.x += sin(uTime * uFreq - uu * 4.0 + uPhase) * uAmp * (uu * uu + 0.06);'); };
   bodyM.customProgramCacheKey = () => 'realfish';
-  const body = new THREE.Mesh(bodyGeo(), bodyM); body.scale.setScalar(k); g.add(body);
+  const body = new THREE.Mesh(bodyGeo(kind), bodyM); body.scale.setScalar(k); g.add(body);
   // aletas
   const finCol = new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), 0.12);
   const finM = new THREE.MeshStandardMaterial({ map: finTex('#' + finCol.getHexString()), transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.5, emissive: bodyM.emissive.clone().multiplyScalar(0.6) });
-  const finLen = [1, 1.25, 1.55, 1.8][fin] || 1;
+  const finLen = ([1, 1.25, 1.55, 1.8][fin] || 1) * (B.tailK || 1);
   const tail = new THREE.Group(); tail.position.z = -L / 2 * k; g.add(tail);
-  const caudal = new THREE.Mesh(finShape(fin >= 2 ? 'caudal2' : fin === 1 ? 'caudal1' : 'caudal0'), finM); caudal.rotation.y = Math.PI / 2; caudal.scale.setScalar(k * 0.9 * finLen); tail.add(caudal);
-  const dorsal = new THREE.Mesh(finShape(fin >= 2 ? 'dorsal2' : 'dorsal'), finM); dorsal.rotation.y = Math.PI / 2; dorsal.scale.set(k * 0.95, k * 0.62 * finLen, k * 0.95); dorsal.position.set(0, hProf(0.35) * k * 0.98, 0.15 * k); g.add(dorsal);
-  const anal = new THREE.Mesh(finShape('dorsal'), finM); anal.rotation.set(Math.PI, Math.PI / 2, 0); anal.scale.set(k * 0.7, k * 0.45 * finLen, k * 0.7); anal.position.set(0, -hProf(0.6) * k * 0.9, -0.35 * k); g.add(anal);
+  // cola: la propia del tipo de pez; con el gen de velo, todas se alargan
+  const cShape = fin >= 2 && !['double', 'lyre'].includes(B.caudal) ? 'caudal2' : B.caudal === 'fork' ? (fin === 1 ? 'caudal1' : 'caudal0') : B.caudal === 'veil' ? 'caudal2' : B.caudal === 'double' ? 'caudal1' : B.caudal;
+  if (B.caudal === 'double') { for (const sd of [-1, 1]) { const c = new THREE.Mesh(finShape(cShape), finM); c.rotation.set(0, Math.PI / 2 + sd * 0.45, 0); c.scale.setScalar(k * 0.85 * finLen); tail.add(c); } }
+  else { const caudal = new THREE.Mesh(finShape(cShape), finM); caudal.rotation.y = Math.PI / 2; caudal.scale.setScalar(k * 0.9 * finLen); tail.add(caudal); }
+  const dorsal = new THREE.Mesh(finShape(B.dorsal), finM); dorsal.rotation.y = Math.PI / 2; dorsal.scale.set(k * 0.95 * B.dS, k * 0.62 * B.dS * (fin >= 2 ? 1.3 : 1), k * 0.95 * B.dS); dorsal.position.set(0, hProfB(0.5, B) * k * (B.H > 0.9 ? 0.82 : 0.92), 0.25 * k); g.add(dorsal);
+  const anal = new THREE.Mesh(finShape(B.analShape || 'dorsal'), finM); anal.rotation.set(Math.PI, Math.PI / 2, 0); anal.scale.set(k * 0.7 * B.anal, k * 0.45 * B.anal * (fin >= 2 ? 1.3 : 1), k * 0.7 * B.anal); anal.position.set(0, -hProfB(0.6, B) * k * (B.H > 0.9 ? 0.75 : 0.85), -0.1 * k); g.add(anal);
+  if (B.pelvic === 'long') for (const sd of [-1, 1]) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.01, 1, 4).translate(0, -0.5, 0), finM); pl.scale.set(k, k * 1.1, k); pl.position.set(sd * 0.05 * k, -hProfB(0.3, B) * k * 0.8, 0.5 * k); pl.rotation.x = 0.5; g.add(pl); }
   const pects = [-1, 1].map((sd) => { const pv = new THREE.Group(); pv.position.set(sd * 0.16 * k, -0.1 * k, 0.62 * k); const m = new THREE.Mesh(finShape('pect'), finM); m.rotation.set(0, sd > 0 ? -Math.PI / 2 - 0.5 : Math.PI / 2 + 0.5, sd * 0.3); m.scale.setScalar(k * 0.8); pv.add(m); g.add(pv); return pv; });
   for (const sd of [-1, 1]) { const pv = new THREE.Mesh(finShape('pect'), finM); pv.rotation.set(0.6, sd > 0 ? -Math.PI / 2 - 0.2 : Math.PI / 2 + 0.2, sd * 0.8); pv.scale.setScalar(k * 0.5); pv.position.set(sd * 0.08 * k, -0.24 * k, 0.15 * k); g.add(pv); }
   // ojos con iris y reflejo
   const eyeM = new THREE.MeshPhysicalMaterial({ map: eyeTex(glow ? '#e0f0ff' : '#c8a040'), roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
-  const er = (adult ? 0.085 : 0.12) * k * 1.4;
-  for (const sd of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(er, 16, 12), eyeM); e.position.set(sd * hProf(0.1) * 0.42 * k, 0.06 * k, (L / 2 - 0.3) * k); e.rotation.y = sd * Math.PI / 2; e.scale.z = 0.6; g.add(e); }
+  const er = (adult ? 0.085 : 0.12) * k * 1.4 * (B.round ? 1.15 : 1);
+  for (const sd of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(er, 16, 12), eyeM); e.position.set(sd * Math.min(hProfB(0.1, B), 0.32) * B.W * 0.95 * k + sd * 0.01 * k, (B.round ? 0.12 : 0.06) * k, (L / 2 - 0.3) * k); e.rotation.y = sd * Math.PI / 2; e.scale.z = 0.6; g.add(e); }
   // animación: el cuerpo ondula más cuanto más rápido nada; la cola sigue a la última parte del cuerpo
   const anim = (t, moving, speed = 1) => {
     const amp = (moving ? 0.07 + Math.min(0.06, speed * 0.05) : 0.025) ; uni.uAmp.value += (amp - uni.uAmp.value) * 0.1; uni.uFreq.value = moving ? 10 + speed * 6 : 5;
     const ph = t * uni.uFreq.value - 4 + uni.uPhase.value; tail.position.x = Math.sin(ph) * uni.uAmp.value * 1.06 * k; tail.rotation.y = Math.cos(ph) * uni.uAmp.value * 5;
     pects.forEach((pv, i) => (pv.rotation.y = Math.sin(t * 7 + i * 3) * 0.45));
   };
-  return { g, tail, pects: [], anim, kind: 'pez', mode: 'swim' };
+  return { g, tail, pects: [], anim, kind: 'pez', mode: 'swim', speedK: B.speed };
 }
 
 // ---------- pecera realista: grava, fondo profundo, burbujas y partículas ----------

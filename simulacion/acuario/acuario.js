@@ -24,10 +24,14 @@ function newShop() {
   for (let i = 0; i < 4; i++) addFish(st, st.tanks[0].id, commonGenes(), i % 2 ? 'm' : 'f', true);
   return st;
 }
-const commonGenes = () => ({ c: ri(4), p: ri(2), f: Math.random() < 0.8 ? 0 : 1, s: rnd(0.85, 1.1), glow: false });
+// Tipo de pez (gen b): forma, aletas y dibujo propios (realfish.js). Los comunes llegan del proveedor; los raros, criando o en huevos sorpresa
+const BODY_R = { tetra: 1, guppy: 1, barbo: 1.2, payaso: 1.6, goldfish: 1.4, betta: 1.8, angel: 2.2, disco: 2.8 };
+const COMMON_BODIES = ['tetra', 'guppy', 'barbo', 'goldfish'].map((k) => RF.BODY_KEYS.indexOf(k));
+const bodyOf = (g) => RF.BODY_KEYS[g.b ?? 0] || 'tetra';
+const commonGenes = () => ({ c: ri(4), p: ri(2), f: Math.random() < 0.8 ? 0 : 1, s: rnd(0.85, 1.1), glow: false, b: pick(COMMON_BODIES) });
 // Genes de un animal nuevo del proveedor (rare: huevo sorpresa)
 function genesFor(sp, rare = false) {
-  if (sp === 'pez') return rare ? { c: ri(COLORS.length), p: ri(PATTERNS.length), f: ri(FINS.length), s: rnd(0.9, 1.2), glow: Math.random() < 0.04 } : commonGenes();
+  if (sp === 'pez') return rare ? { c: ri(COLORS.length), p: ri(PATTERNS.length), f: ri(FINS.length), s: rnd(0.9, 1.2), glow: Math.random() < 0.04, b: ri(RF.BODY_KEYS.length) } : commonGenes();
   const S = SPECIES[sp]; return { c: rare ? pick(S.colors) : pick(S.colors.slice(0, 3)), p: rare ? pick(S.pats) : S.pats[0], f: 0, s: rnd(0.85, 1.15), glow: sp === 'medusa' || (rare && Math.random() < 0.04) };
 }
 const spOf = (f) => f.sp || 'pez';
@@ -46,6 +50,8 @@ function discover(st, g, sp = 'pez') {
 }
 const HAD_LOCAL = !!store.load(KEY);
 let st = store.load(KEY) || newShop();
+// peces de partidas anteriores: cada uno recibe un tipo de pez (siempre el mismo para el mismo pez)
+for (const f of st.fish) if (!f.sp && f.g && f.g.b == null) { let h = 0; for (const ch of f.id) h = (h * 31 + ch.charCodeAt(0)) | 0; f.g.b = Math.abs(h) % RF.BODY_KEYS.length; }
 for (const f of st.fish) f.trait ||= pick(Object.keys(FISH_TRAITS));
 const fishTrait = (f) => FISH_TRAITS[f.trait]?.[f.sex] || '';
 const LOCAL_SAVED_AT = HAD_LOCAL ? st.lastSaved : 0;
@@ -59,7 +65,7 @@ const fishIn = (t) => st.fish.filter((f) => f.tank === t.id);
 const has = (u) => st.upgrades.includes(u);
 
 export function speciesName(g, sp = 'pez') { return sp === 'pez' ? `${FINS[g.f].short} ${PATTERNS[g.p].label} ${COLORS[g.c].label}${g.glow ? ' luminoso' : ''}` : `${SPECIES[sp].label} (${COLORS[g.c].label}${g.p ? ', ' + PATTERNS[g.p].label : ''}${g.glow && sp !== 'medusa' ? ', luminoso' : ''})`; }
-function rarity(g, sp = 'pez') { return COLORS[g.c].r * PATTERNS[g.p].r * (sp === 'pez' ? FINS[g.f].r : SPECIES[sp].val) * (g.glow && sp !== 'medusa' ? 4 : 1); }
+function rarity(g, sp = 'pez') { return COLORS[g.c].r * PATTERNS[g.p].r * (sp === 'pez' ? FINS[g.f].r * (BODY_R[bodyOf(g)] || 1) : SPECIES[sp].val) * (g.glow && sp !== 'medusa' ? 4 : 1); }
 function tankHappy(t) {
   const n = fishIn(t).length; const deco = t.deco.reduce((s, d) => s + DECOS[d].happy, 0);
   return clamp(30 + Math.min(40, deco) + (has('luces') ? 10 : 0) + (has('luces2') ? 10 : 0) + (t.clean - 50) * 0.3 - Math.max(0, n - 6) * 6);
@@ -77,12 +83,13 @@ function medicine(t) {
 
 // ---------- genética ----------
 function inherit(a, b, sp = 'pez') {
-  const g = { c: pick([a.c, b.c]), p: pick([a.p, b.p]), f: pick([a.f, b.f]), s: clamp((a.s + b.s) / 2 + rnd(-0.08, 0.1), 0.75, 1.4), glow: false };
+  const g = { c: pick([a.c, b.c]), p: pick([a.p, b.p]), f: pick([a.f, b.f]), s: clamp((a.s + b.s) / 2 + rnd(-0.08, 0.1), 0.75, 1.4), glow: false, b: pick([a.b ?? 0, b.b ?? 0]) };
   const mut = has('luces2') ? 0.2 : has('luces') ? 0.14 : 0.1;
   const S = SPECIES[sp];
   if (Math.random() < mut) g.c = sp === 'pez' ? ri(COLORS.length) : pick(S.colors);
   if (Math.random() < mut) g.p = sp === 'pez' ? ri(PATTERNS.length) : pick(S.pats);
   if (sp === 'pez' && Math.random() < mut * 0.8) g.f = ri(FINS.length);
+  if (sp === 'pez' && Math.random() < mut * 0.5) g.b = ri(RF.BODY_KEYS.length); // a veces sale un tipo de pez nuevo
   if (sp !== 'pez') g.f = 0;
   g.glow = sp === 'medusa' || ((a.glow || b.glow) ? Math.random() < 0.4 : Math.random() < 0.02);
   return g;
@@ -389,9 +396,9 @@ function fishMesh(f) {
   if (spOf(f) !== 'pez') return critterMesh(f);
   { // pez realista (realfish.js)
     const s = 0.13 * f.g.s * (f.adult ? 1 : 0.55);
-    const R = RF.buildRealFish({ hex: COLORS[f.g.c].hex, hex2: f.g.p === 3 ? COLORS[(f.g.c + 3) % COLORS.length].hex : null, pattern: f.g.p, fin: f.g.f, glow: !!f.g.glow, s, adult: f.adult });
+    const R = RF.buildRealFish({ hex: COLORS[f.g.c].hex, hex2: f.g.p === 3 ? COLORS[(f.g.c + 3) % COLORS.length].hex : null, pattern: f.g.p, fin: f.g.f, glow: !!f.g.glow, s, adult: f.adult, body: bodyOf(f.g) });
     R.g.userData.fish = f.id; R.g.traverse((o) => { o.userData.fish = f.id; o.castShadow = false; });
-    return Object.assign(R, { x: rnd(-1, 1), y: f.adult ? rnd(0.3, 1.1) : rnd(0.2, 0.5), z: rnd(-0.4, 0.4), tx: 0, ty: 0.6, tz: 0, sp: f.adult ? rnd(0.25, 0.5) : rnd(0.18, 0.3) });
+    return Object.assign(R, { x: rnd(-1, 1), y: f.adult ? rnd(0.3, 1.1) : rnd(0.2, 0.5), z: rnd(-0.4, 0.4), tx: 0, ty: 0.6, tz: 0, sp: (f.adult ? rnd(0.25, 0.5) : rnd(0.18, 0.3)) * (R.speedK || 1) });
   }
   const g = new THREE.Group(); const s = 0.13 * f.g.s * (f.adult ? 1 : 0.55);
   const m = new THREE.MeshLambertMaterial({ map: fishTexture(f.g), transparent: !f.adult, opacity: f.adult ? 1 : 0.82, emissive: f.g.glow ? new THREE.Color(COLORS[f.g.c].hex).multiplyScalar(0.55) : new THREE.Color(0) });
@@ -605,10 +612,10 @@ function hud() {
   const badge = $('#tools [data-t="clients"] .dot'); if (badge) badge.hidden = !st.requests.length;
   light();
 }
-function geneChips(g, sp = 'pez') { return `${sp !== 'pez' ? `<span class="chip">${SPECIES[sp].label}</span>` : ''}<span class="chip" style="background:${COLORS[g.c].hex};color:${g.c >= 7 || g.c === 2 ? '#333' : '#fff'}">${COLORS[g.c].label}</span>${sp === 'pez' || g.p ? `<span class="chip">${PATTERNS[g.p].label}</span>` : ''}${sp === 'pez' ? `<span class="chip">${FINS[g.f].short}</span>` : ''}${g.glow && sp !== 'medusa' ? '<span class="chip gold">luminoso</span>' : ''}`; }
+function geneChips(g, sp = 'pez') { return `${sp !== 'pez' ? `<span class="chip">${SPECIES[sp].label}</span>` : `<span class="chip" style="background:#1f3a5a;color:#fff">${RF.BODIES[bodyOf(g)].label}</span>`}<span class="chip" style="background:${COLORS[g.c].hex};color:${g.c >= 7 || g.c === 2 ? '#333' : '#fff'}">${COLORS[g.c].label}</span>${sp === 'pez' || g.p ? `<span class="chip">${PATTERNS[g.p].label}</span>` : ''}${sp === 'pez' ? `<span class="chip">${FINS[g.f].short}</span>` : ''}${g.glow && sp !== 'medusa' ? '<span class="chip gold">luminoso</span>' : ''}`; }
 // ---------- fotos de los peces ----------
-const photoKey = (sp, g, adult = true) => `${sp}|${g.c}|${g.p}|${g.f || 0}|${g.glow ? 1 : 0}|${adult ? 1 : 0}`;
-function photoBuild(k) { const [sp, c, p, f, glow, ad] = k.split('|'); const fake = { id: 'foto', g: { c: +c, p: +p, f: +f, s: 1, glow: glow === '1' }, adult: ad === '1' }; if (sp !== 'pez') fake.sp = sp; const m = fishMesh(fake); m.g.rotation.y = sp === 'cangrejo' ? 0 : -0.25; if (m.anim) m.anim(1.3, false); return m.g; }
+const photoKey = (sp, g, adult = true) => `${sp}|${g.c}|${g.p}|${g.f || 0}|${g.glow ? 1 : 0}|${adult ? 1 : 0}|${g.b ?? 0}`;
+function photoBuild(k) { const [sp, c, p, f, glow, ad, bb] = k.split('|'); const fake = { id: 'foto', g: { c: +c, p: +p, f: +f, s: 1, glow: glow === '1', b: +(bb || 0) }, adult: ad === '1' }; if (sp !== 'pez') fake.sp = sp; const m = fishMesh(fake); m.g.rotation.y = sp === 'cangrejo' ? 0 : -0.25; if (m.anim) m.anim(1.3, false); return m.g; }
 // Devuelve las fotos (data URL) de una lista de claves; se dibujan una vez y se guardan
 function photos(keys) { return thumbs('reef-photo', [...new Set(keys)], photoBuild, { size: 120, dir: [1, 0.3, 0.45], fit: 0.8 }); }
 const photoOf = (f) => photoKey(spOf(f), f.g, f.adult);
