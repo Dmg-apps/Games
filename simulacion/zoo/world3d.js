@@ -1,6 +1,7 @@
 // Aspecto del mundo del santuario (diseño propio, estilo de cubos):
 // césped cortado a franjas, prado con flores alrededor, caminos de adoquín con bordillo,
 // suelos de cada hábitat y vallas de cubos con estilo distinto según el hábitat.
+import * as R from '../shared/real.js';
 import { THREE, RoundedBoxGeometry } from '../shared/engine3d.js';
 
 const cache = {};
@@ -24,10 +25,20 @@ function soft(x, s, R, cols, n, rMin, rMax, a) {
 }
 function dots(x, s, R, cols, n, w, h, a = 0.5) { for (let i = 0; i < n; i++) { x.globalAlpha = a * (0.5 + R() * 0.5); x.fillStyle = cols[i % cols.length]; x.fillRect(R() * s, R() * s, w, h * (0.6 + R() * 0.8)); } x.globalAlpha = 1; }
 
+// Suelos fotográficos (Poly Haven, CC0, retocados de color en shared/tex/ground). Se cargan antes de montar el mundo.
+const GDIR = new URL('../shared/tex/ground/', import.meta.url).href;
+const GIMG = {};
+export const groundReady = Promise.all(['hierba', 'prado', 'pradera', 'sabana', 'selva', 'artico', 'humedal', 'bosque', 'tierra', 'hojas', 'barro', 'arena', 'grava', 'adoquin'].map((n) =>
+  new Promise((r) => { const im = new Image(); im.onload = () => { GIMG[n] = im; r(); }; im.onerror = () => r(); im.src = GDIR + n + '.jpg'; })));
+// La foto de un suelo escalada para que cubra `tiles` casillas de `px` píxeles (se repite sin cortes)
+const photoTile = (n, px, tiles = 3) => once(`pt-${n}-${px}-${tiles}`, () => { const im = GIMG[n]; if (!im) return null; const c = document.createElement('canvas'); c.width = c.height = px * tiles; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c; });
+const BIOME_PHOTO = { granja: 'hierba', pradera: 'pradera', sabana: 'sabana', selva: 'selva', artico: 'artico', humedal: 'humedal', bosque: 'bosque' };
 // Césped del parque: franjas de cortacésped de 2 casillas. La textura cubre 4×4 casillas.
 export const lawnTex = (N) => {
   const t = once('lawn', () => tex(512, (x, s) => {
     const R = seeded(11); const half = s / 2;
+    if (GIMG.hierba) { x.drawImage(GIMG.hierba, 0, 0, half, half); x.drawImage(GIMG.hierba, half, 0, half, half); x.drawImage(GIMG.hierba, 0, half, half, half); x.drawImage(GIMG.hierba, half, half, half, half);
+      x.fillStyle = 'rgba(255,255,230,0.07)'; x.fillRect(0, 0, half, s); x.fillStyle = 'rgba(0,30,0,0.07)'; x.fillRect(half, 0, half, s); return; } // franjas suaves de cortacésped
     x.fillStyle = '#8fc562'; x.fillRect(0, 0, half, s); x.fillStyle = '#74ab4c'; x.fillRect(half, 0, half, s);
     soft(x, s, R, ['#a2d070', '#6aa246'], 12, 120, 220, 0.12);
     dots(x, s, R, ['#a6d276', '#5f9a40', '#93c566'], 7000, 1.4, 3, 0.3);
@@ -37,7 +48,7 @@ export const lawnTex = (N) => {
 // Prado de fuera: más oscuro y salvaje, con flores
 export const meadowTex = (repeat) => {
   const t = once('meadow', () => tex(512, (x, s) => {
-    const R = seeded(23); x.fillStyle = '#6f9a4c'; x.fillRect(0, 0, s, s);
+    const R = seeded(23); if (GIMG.prado) { x.drawImage(GIMG.prado, 0, 0, s, s); return; } x.fillStyle = '#6f9a4c'; x.fillRect(0, 0, s, s);
     soft(x, s, R, ['#83ad58', '#5c8a3e', '#8aa85a'], 40, 50, 140, 0.22);
     dots(x, s, R, ['#88b45c', '#557f39', '#9cc070'], 7000, 1.5, 4, 0.5);
     for (let i = 0; i < 260; i++) { x.fillStyle = ['#fff7e8', '#ffd84a', '#f39ac0', '#c9b6ff'][i % 4]; const px = R() * s, py = R() * s; x.fillRect(px, py, 3, 3); }
@@ -45,7 +56,8 @@ export const meadowTex = (repeat) => {
   const c = t.clone(); c.needsUpdate = true; c.repeat.set(repeat, repeat); return c;
 };
 // Adoquines claros, irregulares, con juntas
-export const cobbleTex = () => once('cobble', () => tex(128, (x, s) => {
+export const cobbleTex = () => once('cobble', () => tex(256, (x, s) => {
+  if (GIMG.adoquin) { x.drawImage(GIMG.adoquin, 0, 0, s, s); return; }
   const R = seeded(5); x.fillStyle = '#a99c84'; x.fillRect(0, 0, s, s);
   const n = 4, w = s / n;
   for (let j = 0; j < n; j++) for (let i = -1; i <= n; i++) {
@@ -112,10 +124,13 @@ const terrainCanvas = (t) => once('tc-' + t, () => { const c = document.createEl
   x.fillStyle = T.color; x.fillRect(0, 0, 48, 48); for (let i = 0; i < 160; i++) { x.fillStyle = T.dots[i % T.dots.length] || T.color; x.globalAlpha = 0.4 + R() * 0.5; const s2 = t === 'grava' ? 2.5 : t === 'hojas' ? 3 : 1.6; x.fillRect(R() * 48, R() * 48, s2, t === 'hierba' ? 4 : s2); } x.globalAlpha = 1; return c; });
 // Suelo del recinto: el del hábitat, con las casillas pintadas encima
 function enclosureGroundTex(e) {
-  const n = e.n, P = 48, cv = document.createElement('canvas'); cv.width = cv.height = n * P; const x = cv.getContext('2d');
-  const base = biomeTex(e.biome).image; for (let i = 0; i < n; i += 2) for (let j = 0; j < n; j += 2) x.drawImage(base, i * P, j * P, P * 2, P * 2);
+  const n = e.n, P = GIMG.hierba ? 80 : 48, cv = document.createElement('canvas'); cv.width = cv.height = n * P; const x = cv.getContext('2d');
+  const fillPhoto = (name) => { const c = photoTile(name, P); if (!c) return false; const pat = x.createPattern(c, 'repeat'); pat.setTransform?.(new DOMMatrix().translateSelf(-((e.x % 3) * P), -((e.z % 3) * P))); x.fillStyle = pat; return true; };
+  if (fillPhoto(BIOME_PHOTO[e.biome] || 'hierba')) x.fillRect(0, 0, n * P, n * P);
+  else { const base = biomeTex(e.biome).image; for (let i = 0; i < n; i += 2) for (let j = 0; j < n; j += 2) x.drawImage(base, i * P, j * P, P * 2, P * 2); }
   for (const [k, t] of Object.entries(e.terrain || {})) { if (t === 'agua' || !TERRAIN[t]) continue; const [tx, tz] = k.split(',').map(Number); const i = tx - e.x, j = tz - e.z; if (i < 0 || j < 0 || i >= n || j >= n) continue;
-    x.save(); x.beginPath(); x.roundRect(i * P - 2, j * P - 2, P + 4, P + 4, 10); x.clip(); x.drawImage(terrainCanvas(t), i * P - 2, j * P - 2, P + 4, P + 4); x.restore(); }
+    x.save(); x.beginPath(); x.roundRect(i * P - 3, j * P - 3, P + 6, P + 6, P * 0.22); x.clip();
+    if (fillPhoto(t === 'hierba' ? 'hierba' : t)) x.fillRect(i * P - 3, j * P - 3, P + 6, P + 6); else x.drawImage(terrainCanvas(t), i * P - 2, j * P - 2, P + 4, P + 4); x.restore(); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 export function enclosureBase(e) {
@@ -145,8 +160,10 @@ export function enclosureBase(e) {
     for (const y of F.rails) { m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1.0, 1, 1)); rails.push(m4.clone()); }
     m4.compose(new THREE.Vector3(x, 0.05, z), q, new THREE.Vector3(1.02, 1, 1)); curbs.push(m4.clone());
   }
-  g.add(inst(G.post, lam(F.post), posts), inst(G.cap, lam(F.cap), caps), inst(G.rail, lam(F.rail), rails));
-  const cb = inst(G.curb, lam('#c9bfab'), curbs); cb.castShadow = false; g.add(cb);
+  const snow = e.biome === 'artico', tint = snow ? '#eef2f4' : '#ffffff'; // madera de verdad (foto), más clara en el ártico
+  const postM = R.pbr('weathered_planks', [0.25, 1], { color: tint, bright: snow ? 0.5 : 0.12 }), railM = R.pbr('weathered_planks', [1, 0.12], { color: tint, bright: snow ? 0.55 : 0.28 });
+  g.add(inst(G.post, postM, posts), inst(G.cap, postM, caps), inst(G.rail, railM, rails));
+  const cb = inst(G.curb, R.pbr('concrete_pavers', [1, 0.25], { bright: 0.15 }), curbs); cb.castShadow = false; g.add(cb);
   return g;
 }
 
@@ -161,7 +178,7 @@ export function pathMesh(tiles, isPath, skip = () => false) {
     if (isPath(x + dx, z + dz) || skip(x + dx, z + dz)) continue;
     q.setFromAxisAngle(up, dx ? Math.PI / 2 : 0); m4.compose(new THREE.Vector3(x + 0.5 + dx * 0.47, 0.045, z + 0.5 + dz * 0.47), q, new THREE.Vector3(1.0, 0.9, 0.3)); curb.push(m4.clone());
   }
-  if (curb.length) { const c = inst(geos().curb, lam('#ddd5c4'), curb); c.castShadow = false; g.add(c); }
+  if (curb.length) { const c = inst(geos().curb, R.pbr('concrete_pavers', [1, 0.25], { bright: 0.15 }), curb); c.castShadow = false; g.add(c); }
   return g;
 }
 

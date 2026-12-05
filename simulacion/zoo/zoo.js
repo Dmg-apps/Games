@@ -6,6 +6,7 @@ import { buildingMesh as propMesh, People, GlbPeople } from './props3d.js';
 import { animalModel as organicModel, setDetail as setAnimalDetail } from './animals3d.js';
 import { loadModel, peek, instance as modelInstance, preload as preloadModels, staticModel } from '../shared/assets.js';
 import * as World from './world3d.js';
+import * as R from '../shared/real.js';
 import * as QM from './qmodels.js';
 import { $, esc, eur, icon, toast, modal, closeModal, modalOpen, info, confirm, Sheet, store, trash, edgePan, say, pickOne, Sound } from '../shared/ui.js';
 import { autoSync, pullSlot, session as cloudSession } from '../shared/cloud.js';
@@ -575,6 +576,8 @@ const S3 = eng.scene;
 // Paisaje: luz cálida, sombras, niebla en el horizonte, campo y bosque alrededor del parque
 setAnimalDetail(eng.hq ? 0.75 : 0.5);
 Look.setupLook(eng, { cx: N / 2, cz: N / 2, size: N * 0.78, height: 30, fog: { color: '#d4eaf4', near: 110, far: 330 } });
+R.roomLight(eng, 0.35); // reflejos suaves para la madera, el metal y la piedra de verdad
+await Promise.race([World.groundReady, new Promise((r) => setTimeout(r, 6000))]);
 const parkGround = new THREE.Mesh(new THREE.PlaneGeometry(N + 1, N + 1), new THREE.MeshLambertMaterial({ map: World.lawnTex(N) }));
 parkGround.rotation.x = -Math.PI / 2; parkGround.position.set(N / 2, 0, N / 2); parkGround.receiveShadow = true; S3.add(parkGround);
 { const hg = new THREE.Mesh(new THREE.CircleGeometry(140, 48), new THREE.MeshLambertMaterial({ map: World.meadowTex(140 / 4) })); hg.rotation.x = -Math.PI / 2; hg.position.set(N / 2, -0.02, N / 2); hg.receiveShadow = true; S3.add(hg); }
@@ -635,12 +638,12 @@ function enrichMesh(type, biome = 'granja', seed = 1) {
   if (type === 'pajar') { const straw = new THREE.MeshLambertMaterial({ map: strawTex() }); for (const [x, y, z, r] of [[-0.2, 0.14, 0, 0.1], [0.2, 0.14, 0.05, -0.1], [0, 0.42, 0.02, 0.3]]) at(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.3), straw), x, y, z, r); for (let i = 0; i < 6; i++) { const w = box(0.02, 0.005, 0.12, '#e8c860'); at(w, rnd(-0.45, 0.45), 0.01, rnd(-0.35, 0.35), rnd(0, 3)); } }
   if (type === 'comedero') { at(box(0.8, 0.06, 0.32, '#8a5a32', 0.01), 0, 0.3, 0); for (const sz of [-1, 1]) { const sd = box(0.8, 0.14, 0.03, '#7a4e2a'); at(sd, 0, 0.38, sz * 0.15); } for (const [x, z] of [[-0.35, -0.12], [0.35, -0.12], [-0.35, 0.12], [0.35, 0.12]]) at(box(0.05, 0.3, 0.05, '#6a4222'), x, 0.15, z); const hay = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.24), new THREE.MeshLambertMaterial({ map: strawTex() })); at(hay, 0, 0.38, 0); }
   if (type === 'establo') { // granero de bloques: paredes, tejado a dos aguas bien encajado y puerta
-    g.scale.setScalar(1.2); const red = M('#b8452e');
+    g.scale.setScalar(1.2); const red = R.pbr('distressed_painted_planks', [1.4, 1], { color: '#d0573e', bright: 0.08 });
     const wall = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.6, 0.75, 2, 0.03), red); at(wall, 0, 0.3, 0);
     const tri = new THREE.Shape(); tri.moveTo(-0.45, 0); tri.lineTo(0.45, 0); tri.lineTo(0, 0.3); tri.closePath();
     const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.75, bevelEnabled: false }), red); at(gable, 0, 0.6, -0.375);
     const ang = Math.atan2(0.3, 0.45), len = Math.hypot(0.45, 0.3) + 0.08;
-    for (const sx of [-1, 1]) { const roof = box(len, 0.05, 0.86, '#4a3a32'); roof.rotation.z = -sx * ang; at(roof, sx * 0.225, 0.6 + 0.15 + 0.03, 0); }
+    for (const sx of [-1, 1]) { const roof = new THREE.Mesh(new THREE.BoxGeometry(len, 0.03, 0.86), R.pbr('corrugated_iron', [1, 1.5], { color: '#8a8580', metal: 0.4, rough: 0.7 })); roof.castShadow = true; roof.rotation.z = -sx * ang; at(roof, sx * 0.225, 0.6 + 0.15 + 0.03, 0); }
     const door = box(0.32, 0.42, 0.02, '#f2ece0'); at(door, 0, 0.21, 0.38);
     for (const r of [0.9, -0.9]) { const x1 = box(0.4, 0.03, 0.025, '#f2ece0'); x1.rotation.z = r; at(x1, 0, 0.21, 0.395); }
     const win = box(0.14, 0.12, 0.02, '#f2ece0'); at(win, 0, 0.72, 0.385); }

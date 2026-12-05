@@ -3,7 +3,17 @@
 import { THREE } from '../shared/engine3d.js';
 import { peek, instance as modelInstance, preload as preloadModels } from '../shared/assets.js';
 
-export const Q = (n) => `q/${n}.glb`;
+// Versión realista: árboles (tarjetas cruzadas hechas con fotos de modelos escaneados), arbustos, rocas y mobiliario de Poly Haven (CC0)
+const REAL = {
+  'nature/commontree_1': 'tree_oak_1', 'nature/commontree_2': 'tree_oak_2', 'nature/commontree_3': 'tree_oak_3', 'nature/commontree_4': 'tree_oak_4', 'nature/commontree_5': 'tree_oak_2',
+  'nature/birchtree_1': 'tree_oak_3', 'nature/birchtree_2': 'tree_oak_4', 'nature/birchtree_3': 'tree_oak_1',
+  'nature/pinetree_1': 'tree_fir_1', 'nature/pinetree_2': 'tree_fir_2', 'nature/pinetree_3': 'tree_pine_1',
+  'nature/bush_1': 'shrub_01', 'nature/bush_2': 'shrub_02', 'nature/bushberries_1': 'shrub_03', 'nature/bushberries_2': 'shrub_04',
+  'nature/rock_1': 'boulder_01', 'nature/rock_2': 'rock_07', 'nature/rock_3': 'boulder_01', 'nature/rock_moss_1': 'rock_moss_set_01', 'nature/rock_moss_2': 'rock_07',
+  'nature/treestump': 'tree_stump_01',
+  'props/bench_1': 'painted_wooden_bench', 'props/trashcan_green': 'metal_trash_can', 'props/light_floor1': 'street_lamp_01',
+};
+export const Q = (n) => (REAL[n] ? `ph/${REAL[n]}.glb` : `q/${n}.glb`);
 export const TREES = ['nature/commontree_1', 'nature/commontree_2', 'nature/commontree_3', 'nature/commontree_4', 'nature/commontree_5'];
 export const BIRCH = ['nature/birchtree_1', 'nature/birchtree_2', 'nature/birchtree_3'];
 export const PINES = ['nature/pinetree_1', 'nature/pinetree_2', 'nature/pinetree_3'];

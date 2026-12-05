@@ -15,3 +15,8 @@ Modelos y texturas realistas (escaneados de objetos reales) — Poly Haven, lice
 https://polyhaven.com — sin atribución obligatoria; se agradece a sus autores.
 Modelos (models/ph/): estanterías, macetas, caja registradora, cofre, caracola, rocas con musgo, rama, vasija, cajas y botes, arbustos.
 Texturas (tex/): suelo laminado, yeso blanco, azulejos, adoquines, madera oscura, madera de mesa.
+Santuario: árboles (tarjetas hechas a partir de los modelos island_tree_01/02, tree_small_02, jacaranda_tree, fir_tree_01, pine_tree_01),
+arbustos shrub_01..04, rocas boulder_01 y rock_07, tocón, banco, papelera y farola.
+Suelos (tex/ground/, retocados de color): leafy_grass, grass_ground, sparse_grass, withered_grass, aerial_grass_rock, snow_02,
+forest_leaves_02, dirt_floor, forest_floor, brown_mud_02, coast_sand_01, gravel_floor_02, cobblestone_floor_01.
+Madera y metal: weathered_planks, distressed_painted_planks, corrugated_iron.
