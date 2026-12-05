@@ -17,7 +17,7 @@ export const DECOS = {
   cofre: { label: 'Cofre del tesoro', price: 80, happy: 10, ic: 'star', colors: [['Madera', '#8a5a2a'], ['Rojo', '#a03a2a'], ['Negro', '#3a3030'], ['Verde', '#3a6a4a']] },
   burbujas: { label: 'Burbujas', price: 50, happy: 12, ic: 'bubbles', colors: [['Gris', '#555555'], ['Dorado', '#c9a24a'], ['Azul', '#3a6ab0']] },
   coral: { label: 'Coral', price: 40, happy: 8, ic: 'sparkle', colors: [['Coral', '#f07a6a'], ['Rosa', '#f59ab8'], ['Naranja', '#f5b860'], ['Violeta', '#a07ae0']] },
-  barco: { label: 'Barco hundido', price: 120, happy: 14, ic: 'box', colors: [['Madera', '#7a5232'], ['Musgo', '#5a7a5a'], ['Gris', '#6a6a70']] },
+  barco: { label: 'Tronco sumergido', price: 120, happy: 14, ic: 'box', colors: [['Madera', '#7a5232']] },
   anfora: { label: 'Ánfora', price: 35, happy: 6, ic: 'drop', colors: [['Terracota', '#c0683a'], ['Azul', '#3a6aa0'], ['Blanca', '#e8e0d0']] },
   concha: { label: 'Concha gigante', price: 70, happy: 9, ic: 'sparkle', colors: [['Perla', '#f0e6dc'], ['Rosa', '#f0b4c4'], ['Azul', '#a8c8e8']] },
   estrella: { label: 'Estrella de mar', price: 25, happy: 5, ic: 'star', colors: [['Naranja', '#f08a3a'], ['Roja', '#d8443a'], ['Morada', '#9a5ac0'], ['Amarilla', '#f2c83a']] },

@@ -1,4 +1,5 @@
 import * as RF from './realfish.js';
+import * as R from '../shared/real.js';
 // Arrecife: cría peces, cuida los acuarios y lleva tu tienda.
 import { Engine, THREE, mat, blob, box, canvasTexture } from '../shared/engine3d.js';
 import * as Look from '../shared/look.js';
@@ -214,20 +215,24 @@ eng.cam.dist = overviewDist();
 const S3 = eng.scene;
 Look.setupLook(eng, { cx: CX, cz: 0.5, size: 9.5 + RW / 2, height: 16, exposure: 1.05, sunColor: 0xfff0dc, hemiSky: 0xf2f6ff, hemiGround: 0x8a6a4a });
 const shadowed = (o, cast = true, recv = true) => Look.shadows(o, cast, recv);
+// estilo realista: reflejos de interior y modelos escaneados (Poly Haven, CC0)
+R.roomLight(eng, 0.55);
+const PHM = ['steel_frame_shelves_01', 'plastic_container', 'multi_cleaner_bottle', 'cardboard_box_01', 'potted_plant_04', 'pachira_aquatica_01', 'planter_pot_clay', 'CashRegister_01', 'shrub_02', 'rock_moss_set_01', 'treasure_chest', 'lambis_shell', 'antique_ceramic_vase_01', 'dead_quiver_branch_01'];
+await Promise.race([R.loadAll(PHM), new Promise((r) => setTimeout(r, 8000))]);
 // la tienda está en una calle: acera alrededor, muros bajos delante (vista en corte) y calle que se pierde en la niebla
 S3.fog = new THREE.Fog('#e6f2f6', 30, 75);
-const street = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshLambertMaterial({ map: Look.pavingTex(60), color: '#d8d4cc' })); street.rotation.x = -Math.PI / 2; street.position.y = -0.21; street.receiveShadow = true; S3.add(street);
-for (const [w, d, x, z] of [[16.4 + RW, 0.2, CX, 6.6], [0.2, 12.2, 8.1 + RW, 0.5]]) { const lw = box(w, 0.3, d, '#e4eef0'); lw.position.set(x, 0.05, z); S3.add(lw); const cap = box(w + 0.02, 0.04, d + 0.02, '#3a8fb8'); cap.position.set(x, 0.22, z); S3.add(cap); }
-for (let i = 0; i < 10; i++) { const tr = Look.tree(i % 3 ? 'roble' : 'abedul', 1.6 + (i % 3) * 0.3, i); const side = i % 2; tr.position.set(side ? 11 + (i % 4) : -12 + i * 2.6, -0.2, side ? -6 + i * 1.6 : -9.5 - (i % 3)); S3.add(tr); }
-const floor = new THREE.Mesh(new THREE.BoxGeometry(16 + RW, 0.2, 12), [mat('#8a5a35'), mat('#8a5a35'), new THREE.MeshLambertMaterial({ map: Look.woodTex([4 + RW / 4, 6], ['#c99a66', '#bb8a56']) }), mat('#6e4528'), mat('#8a5a35'), mat('#8a5a35')]); floor.position.set(CX, -0.1, 0.5); floor.receiveShadow = true; S3.add(floor);
+const street = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), R.pbr('concrete_pavers', [40, 40], { env: 0.4 })); street.rotation.x = -Math.PI / 2; street.position.y = -0.21; street.receiveShadow = true; S3.add(street);
+for (const [w, d, x, z] of [[16.4 + RW, 0.2, CX, 6.6], [0.2, 12.2, 8.1 + RW, 0.5]]) { const lw = box(w, 0.3, d, R.pbr('white_plaster_02', [w / 2, 0.2], { bright: 0.35 })); lw.position.set(x, 0.05, z); S3.add(lw); const cap = box(w + 0.02, 0.04, d + 0.02, '#9a9690'); cap.position.set(x, 0.22, z); S3.add(cap); }
+S3.add(R.many(Array.from({ length: 14 }, (_, i) => { const side = i % 2; return { name: 'shrub_02', x: side ? 10.5 + RW + (i % 4) * 0.8 : -12 + i * 2, y: -0.2, z: side ? -6 + i * 1.2 : -8.5 - (i % 3) * 0.6, h: 0.9 + (i % 3) * 0.25, ry: i * 1.7 }; })));
+const floor = new THREE.Mesh(new THREE.BoxGeometry(16 + RW, 0.2, 12), [mat('#8a5a35'), mat('#8a5a35'), R.pbr('laminate_floor_02', [(16 + RW) / 2.5, 12 / 2.5], { env: 0.5 }), mat('#6e4528'), mat('#8a5a35'), mat('#8a5a35')]); floor.position.set(CX, -0.1, 0.5); floor.receiveShadow = true; S3.add(floor);
 // paredes: zócalo de azulejo y pintura arriba
 const wallTex = canvasTexture(256, (x, s) => { x.fillStyle = '#eef6f7'; x.fillRect(0, 0, s, s); for (let i = 0; i < 900; i++) { x.fillStyle = i % 2 ? 'rgba(255,255,255,0.12)' : 'rgba(80,110,120,0.05)'; x.fillRect(Math.random() * s, Math.random() * s, 2, 2); } }, [4, 1]);
-const w1 = new THREE.Mesh(new THREE.BoxGeometry(16 + RW, 4, 0.2), new THREE.MeshLambertMaterial({ map: wallTex, emissive: new THREE.Color('#3a4446') })); w1.position.set(CX, 2, -5.5); S3.add(w1);
-const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 12), new THREE.MeshLambertMaterial({ map: wallTex, color: '#eef4f6' })); w2.position.set(-8, 2, 0.5); S3.add(w2);
+const w1 = new THREE.Mesh(new THREE.BoxGeometry(16 + RW, 4, 0.2), R.pbr('white_plaster_02', [(16 + RW) / 3, 4 / 3], { color: '#f4f8f8', env: 0.6, bright: 0.45 })); w1.position.set(CX, 2, -5.5); S3.add(w1);
+const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 12), R.pbr('white_plaster_02', [4, 4 / 3], { color: '#eef2f4', env: 0.6, bright: 0.4 })); w2.position.set(-8, 2, 0.5); S3.add(w2);
 w1.receiveShadow = w2.receiveShadow = true;
-const tiles1 = new THREE.Mesh(new THREE.BoxGeometry(16 + RW, 1.1, 0.05), new THREE.MeshLambertMaterial({ map: Look.tileTex([16 + RW, 1], '#f4f8f8', '#c6d4d8') })); tiles1.position.set(CX, 0.55, -5.38); S3.add(tiles1);
-const tiles2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.1, 12), new THREE.MeshLambertMaterial({ map: Look.tileTex([12, 1], '#f4f8f8', '#c6d4d8') })); tiles2.position.set(-7.88, 0.55, 0.5); S3.add(tiles2);
-for (const [w, d, x, z] of [[16 + RW, 0.06, CX, -5.35], [0.06, 12, -7.85, 0.5]]) { const t = box(w, 0.06, d, '#3a8fb8'); t.position.set(x, 1.12, z); S3.add(t); const bb = box(w, 0.12, d, '#6e4a2c'); bb.position.set(x, 0.06, z); S3.add(bb); }
+const tiles1 = new THREE.Mesh(new THREE.BoxGeometry(16 + RW, 1.1, 0.05), R.pbr('long_white_tiles', [(16 + RW) / 1.2, 1], { rough: 0.6, env: 0.9 })); tiles1.position.set(CX, 0.55, -5.38); S3.add(tiles1);
+const tiles2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.1, 12), R.pbr('long_white_tiles', [12 / 1.2, 1], { rough: 0.6, env: 0.9 })); tiles2.position.set(-7.88, 0.55, 0.5); S3.add(tiles2);
+for (const [w, d, x, z] of [[16 + RW, 0.06, CX, -5.35], [0.06, 12, -7.85, 0.5]]) { const t = box(w, 0.04, d, R.pbr('dark_wood', [w + d, 0.1], { rough: 0.6 })); t.position.set(x, 1.12, z); S3.add(t); const bb = box(w, 0.12, d, R.pbr('dark_wood', [w + d, 0.2])); bb.position.set(x, 0.06, z); S3.add(bb); }
 // ventana con luz de día
 const win = new THREE.Group(); win.position.set(-7.85, 2.3, 2.4);
 const glassW = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6), new THREE.MeshBasicMaterial({ map: canvasTexture(128, (x, s) => { const g = x.createLinearGradient(0, 0, 0, s); g.addColorStop(0, '#bfe4fa'); g.addColorStop(0.7, '#e8f6ff'); g.addColorStop(0.71, '#9ccc7a'); g.addColorStop(1, '#7ab05a'); x.fillStyle = g; x.fillRect(0, 0, s, s); x.fillStyle = 'rgba(255,255,255,0.9)'; for (const [cx, cy] of [[30, 30], [90, 20]]) { x.beginPath(); x.ellipse(cx, cy, 18, 7, 0, 0, 7); x.fill(); } }) }));
@@ -237,33 +242,26 @@ const sill = box(0.3, 0.06, 2.9, '#f4f4f0'); sill.position.set(0.12, -0.92, 0); 
 // estanterías con productos
 function shelfUnit(x, z, rotY = 0) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rotY;
-  const sideM = new THREE.MeshLambertMaterial({ map: Look.woodTex([1, 2], ['#f0e6d6', '#e8dcc8']) });
-  for (const sx of [-0.9, 0.9]) { const sd = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.45), sideM); sd.position.set(sx, 1.1, 0); g.add(sd); }
-  const R = Look.seeded(Math.round(x * 10 + z));
-  // productos: todas las cajas y botes en dos mallas instanciadas (dos llamadas de dibujo en vez de cien)
-  const boxes = [], cans = [];
-  for (let i = 0; i < 4; i++) { const sh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.04, 0.45), sideM); sh.position.set(0, 0.2 + i * 0.6, 0); g.add(sh);
-    let px = -0.8; while (px < 0.75) { const w = 0.1 + R() * 0.14, h = 0.15 + R() * 0.25; const c = ['#e5484d', '#2fa8e0', '#f5a524', '#25c48f', '#8b5cf6', '#f4f4f0'][Math.floor(R() * 6)];
-      (R() < 0.3 ? cans : boxes).push({ x: px + w / 2, y: 0.22 + i * 0.6 + h / 2, w, h, c }); px += w + 0.03; } }
-  for (const [list, geo, d] of [[boxes, new THREE.BoxGeometry(1, 1, 1), 0.22], [cans, new THREE.CylinderGeometry(0.5, 0.5, 1, 10), null]]) {
-    const inst = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), list.length); const m4 = new THREE.Matrix4();
-    list.forEach((it, k) => { m4.compose(new THREE.Vector3(it.x, it.y, 0.02), new THREE.Quaternion(), new THREE.Vector3(it.w, it.h, d ?? it.w)); inst.setMatrixAt(k, m4); inst.setColorAt(k, new THREE.Color(it.c)); });
-    g.add(inst);
-  }
-  return shadowed(g);
+  const sh = R.one('steel_frame_shelves_01', { height: 2.3 }); if (!sh) return g; g.add(sh);
+  const W = sh.userData.w = new THREE.Box3().setFromObject(sh).getSize(new THREE.Vector3()).x;
+  // productos de verdad: cubos, botes y cajas (copias instanciadas)
+  const Rn = Look.seeded(Math.round(x * 10 + z)); const items = [];
+  for (const lv of [0.035, 0.255, 0.475, 0.695]) { let px = -W / 2 + 0.12; while (px < W / 2 - 0.2) { const r = Rn(); const it = r < 0.4 ? { name: 'multi_cleaner_bottle', h: 0.26, w: 0.11 } : r < 0.7 ? { name: 'plastic_container', h: 0.22, w: 0.36 } : { name: 'cardboard_box_01', h: 0.2, w: 0.3 };
+      items.push({ name: it.name, x: px + it.w / 2, y: lv * 2.3 + 0.02, z: 0.02, h: it.h, ry: (Rn() - 0.5) * 0.3 }); px += it.w + 0.05 + Rn() * 0.08; } }
+  g.add(R.many(items)); return g;
 }
 S3.add(shelfUnit(-5.2, -5.12), shelfUnit(-2.8, -5.12));
 // plantas en macetas
-function pot(x, z, s = 1) { const g = new THREE.Group(); g.position.set(x, 0, z); const pt = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.16 * s, 0.38 * s, 14), mat('#c8704a')); pt.position.y = 0.19 * s; g.add(pt); const b = Look.bush(0.32 * s, Math.round(x * 3 + z), '#2f6e34', '#6aae52'); b.position.y = 0.3 * s; g.add(b); for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.ConeGeometry(0.05 * s, 0.6 * s, 4), mat('#3e8a44')); l.scale.z = 0.2; l.position.set(Math.cos(i) * 0.08 * s, 0.6 * s, Math.sin(i) * 0.08 * s); l.rotation.set(Math.sin(i) * 0.5, i, Math.cos(i) * 0.5); g.add(l); } return shadowed(g); }
+function pot(x, z, s = 1) { const g = new THREE.Group(); g.position.set(x, 0, z); const k = Math.round(x * 3 + z) % 2; const m = R.one(k ? 'pachira_aquatica_01' : 'potted_plant_04', { height: (k ? 1.6 : 0.9) * s }); if (m) { m.rotation.y = x; g.add(m); } return g; }
 S3.add(pot(-7.3, -4.8, 1.3), pot(7.3 + RW, -4.8, 1.1), pot(-7.3, 5.8, 1));
 // en la parte ampliada: columna que marca el antiguo muro y otra estantería
 if (RW) { const col = box(0.4, 4, 0.4, '#e4eef0'); col.position.set(8, 2, -5.3); S3.add(col); S3.add(shelfUnit(8 + RW - 2.4, -5.12)); }
 // alfombra y mostrador con caja registradora
-const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.4), new THREE.MeshLambertMaterial({ map: canvasTexture(128, (x, s) => { x.fillStyle = '#2f6f8f'; x.fillRect(0, 0, s, s); x.strokeStyle = '#f2e6c8'; x.lineWidth = 4; x.strokeRect(8, 8, s - 16, s - 16); x.lineWidth = 2; x.strokeRect(16, 16, s - 32, s - 32); for (let i = 0; i < 500; i++) { x.fillStyle = 'rgba(255,255,255,0.05)'; x.fillRect(Math.random() * s, Math.random() * s, 2, 2); } }) }));
+const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.4), new THREE.MeshLambertMaterial({ map: canvasTexture(128, (x, s) => { x.fillStyle = '#4a5560'; x.fillRect(0, 0, s, s); x.strokeStyle = '#8a8478'; x.lineWidth = 4; x.strokeRect(8, 8, s - 16, s - 16); x.lineWidth = 2; x.strokeRect(16, 16, s - 32, s - 32); for (let i = 0; i < 500; i++) { x.fillStyle = 'rgba(255,255,255,0.05)'; x.fillRect(Math.random() * s, Math.random() * s, 2, 2); } }) }));
 rug.rotation.x = -Math.PI / 2; rug.position.set(5, 0.01, 2.6); rug.receiveShadow = true; S3.add(rug);
-const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1, 1), new THREE.MeshLambertMaterial({ map: Look.woodTex([2, 1], ['#a8784a', '#9a6c40']) })); counter.position.set(5.2, 0.5, 4.2); S3.add(counter);
-const ctop = box(3.4, 0.08, 1.2, '#f4ece0', 0.03); ctop.position.set(5.2, 1.04, 4.2); S3.add(ctop);
-const reg = new THREE.Group(); reg.position.set(4.4, 1.08, 4.1); const rb = box(0.5, 0.18, 0.4, '#3a3f55', 0.03); rb.position.y = 0.09; reg.add(rb); const rs = box(0.36, 0.22, 0.04, '#24283a', 0.02); rs.position.set(0, 0.3, -0.1); rs.rotation.x = -0.3; reg.add(rs); const rsc = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.16), mat('#7fe0c0', { emissive: '#2a6a58' })); rsc.position.set(0, 0.305, -0.077); rsc.rotation.x = -0.3; reg.add(rsc); S3.add(reg);
+const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1, 1), R.pbr('wood_table_001', [2, 1], { env: 0.5 })); counter.position.set(5.2, 0.5, 4.2); S3.add(counter);
+const ctop = box(3.4, 0.08, 1.2, R.pbr('dark_wood', [2, 0.7], { rough: 0.7 }), 0.03); ctop.position.set(5.2, 1.04, 4.2); S3.add(ctop);
+const reg = new THREE.Group(); reg.position.set(4.4, 1.08, 4.1); { const cr = R.one('CashRegister_01', { length: 0.6, yaw: Math.PI }); if (cr) reg.add(cr); } S3.add(reg);
 S3.add(shadowed(pot(6.3, 4.1, 0.55)), shadowed(counter));
 const sign = box(4, 0.8, 0.08, '#2fa8e0', 0.06); sign.position.set(0, 3.2, -5.35); S3.add(sign);
 const signCv = document.createElement('canvas'); signCv.width = 512; signCv.height = 96; { const x = signCv.getContext('2d'); x.fillStyle = '#fff'; x.font = '900 64px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ARRECIFE', 256, 52); }
@@ -296,7 +294,7 @@ function tankFits(t, p) {
   return st.tanks.every((o) => { if (o === t) return true; const q = tankPos(o), oo = q.r % 2, ox = (oo ? TD : TW) / 2 + 0.1, oz = (oo ? TW : TD) / 2 + 0.1; return Math.abs(p.x - q.x) >= hx + ox + 0.2 || Math.abs(p.z - q.z) >= hz + oz + 0.2; });
 }
 const tankGroups = new Map();
-const standMat = new THREE.MeshLambertMaterial({ map: Look.woodTex([1, 1], ['#6e4a2c', '#634226']) }), doorMat = new THREE.MeshLambertMaterial({ map: Look.woodTex([1, 1], ['#7a5232', '#6e4a2c']) });
+const standMat = R.pbr('dark_wood', [1.5, 0.5], { env: 0.5 }), doorMat = R.pbr('dark_wood', [0.7, 0.4], { color: '#d8c8b8', env: 0.6 });
 const patTex = new Map();
 function fishTexture(g) {
   const k = `${g.c}-${g.p}`; if (patTex.has(k)) return patTex.get(k);
@@ -433,6 +431,12 @@ function decoMesh(type, i, pos, ci = 0) {
   const g = new THREE.Group(); const x = pos ? pos[0] : -1.1 + (i % 5) * 0.55, z = pos ? pos[1] : -0.35 + (i % 2) * 0.3; g.position.set(x, 0.12, z);
   const C = decoColor(type, ci);
   if (type === 'planta') { g.add(RF.realPlant(C, i * 7 + Math.round((x + 2) * 10), ['vallisneria', 'espada', 'helecho'][i % 3])); return g; }
+  // objetos escaneados reales (Poly Haven); si aún no han cargado, se usa el dibujo de antes
+  const real = { roca: ['rock_moss_set_01', { length: 0.55 }], cofre: ['treasure_chest', { length: 0.34 }], concha: ['lambis_shell', { length: 0.3 }], anfora: ['antique_ceramic_vase_01', { height: 0.3 }], barco: ['dead_quiver_branch_01', { height: 0.8 }] }[type];
+  const rm = real && R.one(real[0], { ...real[1], shadows: false });
+  if (rm) { if (type === 'anfora') { rm.rotation.z = Math.PI / 2 - 0.25; rm.position.y = 0.09; } if (type === 'barco') { const lie = new THREE.Group(); lie.add(rm); rm.rotation.z = 1.3; rm.position.set(0.32, 0.04, 0); g.add(lie); lie.rotation.y = 0.4 + i * 1.3; return g; } if (type === 'roca' || type === 'barco') rm.rotation.y += i * 1.3;
+    if (ci && type !== 'barco') rm.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color = new THREE.Color(C).lerp(new THREE.Color('#ffffff'), 0.45); } });
+    g.add(rm); return g; }
   if (type === 'roca') { g.add(RF.realRocks(C, i * 3 + 1)); return g; }
   if (type === 'planta__old') { g.userData.sway = []; for (let k = 0; k < 9; k++) { const pv = new THREE.Group(); const a = k / 9 * Math.PI * 2; pv.position.set(Math.cos(a) * 0.05, 0, Math.sin(a) * 0.04); const l = new THREE.Mesh(leafGeo(0.5 + (k % 4) * 0.12, k), mat(k % 3 ? C : lighten(C, 0.25), { side: THREE.DoubleSide })); l.rotation.y = a; pv.add(l); pv.rotation.z = Math.cos(a) * 0.18; pv.rotation.x = Math.sin(a) * 0.18; pv.userData.base = pv.rotation.z; g.add(pv); g.userData.sway.push(pv); } }
   if (type === 'roca') for (let k = 0; k < 3; k++) { const r = Look.rock(0.09 + k * 0.035, k === 1 ? tone(C, 0.85) : C, k + 3); r.position.x = k * 0.13 - 0.13; r.position.z = (k % 2) * 0.08; r.rotation.y = k * 1.7; g.add(r); }

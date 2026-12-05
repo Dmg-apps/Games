@@ -14,6 +14,8 @@ const RECOLOR = { leafsGreen: '#5c9e3c', leafsDark: '#3f7d3e', grass: '#6aa847',
 const ROCK = { dirt: '#9a958c', grass: '#6aa847' };
 // Los modelos "sin luz" se pasan a un material sencillo con luz y sombra (más bonito y barato)
 function prep(scene, path = '') {
+  // modelos realistas (Poly Haven, escaneados): se dejan con sus materiales PBR
+  if (path.startsWith('ph/')) { scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return; }
   const pal = path.includes('rock') ? { ...RECOLOR, ...ROCK } : RECOLOR;
   scene.traverse((o) => {
     if (!o.isMesh) return;

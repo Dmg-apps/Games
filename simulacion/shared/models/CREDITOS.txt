@@ -10,3 +10,8 @@ No es obligatorio citar, pero lo hacemos:
 
 Descargados de las copias oficiales en OpenGameArt; convertidos de FBX a glTF (colores tomados de sus .mtl)
 y comprimidos con gltf-transform (meshopt). Licencia completa en CC0-1.0.txt.
+
+Modelos y texturas realistas (escaneados de objetos reales) — Poly Haven, licencia CC0
+https://polyhaven.com — sin atribución obligatoria; se agradece a sus autores.
+Modelos (models/ph/): estanterías, macetas, caja registradora, cofre, caracola, rocas con musgo, rama, vasija, cajas y botes, arbustos.
+Texturas (tex/): suelo laminado, yeso blanco, azulejos, adoquines, madera oscura, madera de mesa.
