@@ -217,7 +217,7 @@ Look.setupLook(eng, { cx: CX, cz: 0.5, size: 9.5 + RW / 2, height: 16, exposure:
 const shadowed = (o, cast = true, recv = true) => Look.shadows(o, cast, recv);
 // estilo realista: reflejos de interior y modelos escaneados (Poly Haven, CC0)
 R.roomLight(eng, 0.55);
-const PHM = ['steel_frame_shelves_01', 'plastic_container', 'multi_cleaner_bottle', 'cardboard_box_01', 'potted_plant_04', 'pachira_aquatica_01', 'planter_pot_clay', 'CashRegister_01', 'shrub_02', 'rock_moss_set_01', 'treasure_chest', 'lambis_shell', 'antique_ceramic_vase_01', 'dead_quiver_branch_01'];
+const PHM = ['steel_frame_shelves_01', 'plastic_container', 'multi_cleaner_bottle', 'cardboard_box_01', 'potted_plant_04', 'pachira_aquatica_01', 'planter_pot_clay', 'CashRegister_01', 'shrub_02', 'rock_moss_set_01', 'treasure_chest', 'lambis_shell', 'antique_ceramic_vase_01', 'dead_quiver_branch_01', 'fern_02', 'anthurium_botany_01', 'calathea_orbifolia_01'];
 await Promise.race([R.loadAll(PHM), new Promise((r) => setTimeout(r, 8000))]);
 // la tienda está en una calle: acera alrededor, muros bajos delante (vista en corte) y calle que se pierde en la niebla
 S3.fog = new THREE.Fog('#e6f2f6', 30, 75);
@@ -430,7 +430,13 @@ const decoColor = (type, ci = 0) => { const p = DECOS[type]?.colors; return p ? 
 function decoMesh(type, i, pos, ci = 0) {
   const g = new THREE.Group(); const x = pos ? pos[0] : -1.1 + (i % 5) * 0.55, z = pos ? pos[1] : -0.35 + (i % 2) * 0.3; g.position.set(x, 0.12, z);
   const C = decoColor(type, ci);
-  if (type === 'planta') { g.add(RF.realPlant(C, i * 7 + Math.round((x + 2) * 10), ['vallisneria', 'espada', 'helecho'][i % 3])); return g; }
+  if (type === 'planta') {
+    // plantas escaneadas reales (helecho, anubia, espada) con valisneria detrás; se mecen con el agua
+    const seed = i * 7 + Math.round((x + 2) * 10); const kind = ['fern_02', 'anthurium_botany_01', 'calathea_orbifolia_01'][i % 3];
+    const pl = R.part(kind, seed, { height: kind === 'fern_02' ? 0.42 : 0.5, bright: 0.18 });
+    if (pl) { if (ci) { pl.material = pl.material.clone(); pl.material.color = new THREE.Color(C).lerp(new THREE.Color('#ffffff'), 0.35); } pl.rotation.y = seed; const pv = new THREE.Group(); pv.add(pl); g.add(RF.sway(pv, 0.05));
+      if (i % 2 === 0) { const v = RF.realPlant(C, seed, 'vallisneria'); v.position.set(-0.06, 0, -0.1); v.scale.setScalar(0.8); g.add(v); } return g; }
+    g.add(RF.realPlant(C, seed, ['vallisneria', 'espada', 'helecho'][i % 3])); return g; }
   // objetos escaneados reales (Poly Haven); si aún no han cargado, se usa el dibujo de antes
   const real = { roca: ['rock_moss_set_01', { length: 0.55 }], cofre: ['treasure_chest', { length: 0.34 }], concha: ['lambis_shell', { length: 0.3 }], anfora: ['antique_ceramic_vase_01', { height: 0.3 }], barco: ['dead_quiver_branch_01', { height: 0.8 }] }[type];
   const rm = real && R.one(real[0], { ...real[1], shadows: false });

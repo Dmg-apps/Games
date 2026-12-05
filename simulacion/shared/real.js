@@ -51,3 +51,12 @@ export function many(list, { shadows = true } = {}) {
   }
   return g;
 }
+// Una sola pieza de un modelo que trae varias variantes (p. ej. 4 helechos distintos): idx = cuál
+export function part(name, idx = 0, { height = 1, bright = 0 } = {}) {
+  const gl = peek(P(name)); if (!gl) return null; const ms = []; gl.scene.updateMatrixWorld(true); gl.scene.traverse((o) => o.isMesh && ms.push(o)); if (!ms.length) return null;
+  const src = ms[idx % ms.length]; const k = `${name}#${idx % ms.length}`;
+  let geo = partGeo.get(k); if (!geo) { geo = src.geometry.clone().applyMatrix4(src.matrixWorld); geo.computeBoundingBox(); const b = geo.boundingBox; geo.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geo.userData.h = Math.max(b.max.y - b.min.y, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.75); partGeo.set(k, geo); }
+  let mat = src.material; if (bright) { mat = partMat.get(k + bright) || partMat.set(k + bright, Object.assign(mat.clone(), { emissiveMap: mat.map })).get(k + bright); mat.emissive.setScalar(bright); }
+  const m = new THREE.Mesh(geo, mat); m.scale.setScalar(height / Math.max(1e-3, geo.userData.h)); m.receiveShadow = true; return m;
+}
+const partGeo = new Map(), partMat = new Map();

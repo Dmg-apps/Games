@@ -6,7 +6,10 @@ import { THREE } from '../shared/engine3d.js';
 const cache = new Map();
 const once = (k, f) => cache.get(k) || cache.set(k, f()).get(k);
 const shared = { time: { value: 0 } };
-export function tickFish(t) { shared.time.value = t; }
+const swayers = new Set();
+// plantas que se mecen suavemente con el agua
+export function sway(o, amp = 0.06) { o.userData.swAmp = amp; o.userData.swPh = Math.random() * 6; swayers.add(o); return o; }
+export function tickFish(t) { shared.time.value = t; for (const o of swayers) { if (!o.parent) { swayers.delete(o); continue; } o.rotation.z = Math.sin(t * 0.9 + o.userData.swPh) * o.userData.swAmp; o.rotation.x = Math.cos(t * 0.7 + o.userData.swPh) * o.userData.swAmp * 0.6; } }
 
 // Luz ambiental con reflejos (para el brillo húmedo de las escamas y de los ojos)
 export function fishEnvironment(eng) {
@@ -195,16 +198,17 @@ export function realRocks(color, seed = 1) {
   return g;
 }
 // hoja con nervio central y venas, verde degradado (base oscura, punta clara) y un poco translúcida
-const leafTex = (hex, kind) => once(`leaf-${hex}-${kind}`, () => { const W = 128, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); const c = new THREE.Color(hex);
+const leafTex = (hex, kind) => once(`leaf-${hex}-${kind}`, () => { const W = 128, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); const c = new THREE.Color(hex).lerp(new THREE.Color('#4f6a36'), 0.45); // tono natural, menos saturado
   const g = x.createLinearGradient(0, H, 0, 0); g.addColorStop(0, '#' + c.clone().multiplyScalar(0.45).getHexString()); g.addColorStop(0.5, '#' + c.getHexString()); g.addColorStop(1, '#' + c.clone().lerp(new THREE.Color('#e8f5a0'), 0.35).getHexString());
   x.fillStyle = g; x.beginPath(); if (kind === 'ribbon') { x.moveTo(W * 0.15, H); x.lineTo(W * 0.85, H); x.quadraticCurveTo(W * 0.9, H * 0.3, W * 0.5, 0); x.quadraticCurveTo(W * 0.1, H * 0.3, W * 0.15, H); } else { x.moveTo(W * 0.5, H); x.bezierCurveTo(W * 1.05, H * 0.7, W * 1.0, H * 0.15, W * 0.5, 0); x.bezierCurveTo(W * 0.0, H * 0.15, W * -0.05, H * 0.7, W * 0.5, H); } x.fill();
   x.globalCompositeOperation = 'source-atop'; x.strokeStyle = 'rgba(230,255,200,0.35)'; x.lineWidth = kind === 'ribbon' ? 1.5 : 3; x.beginPath(); x.moveTo(W / 2, H); x.lineTo(W / 2, 0); x.stroke();
   if (kind !== 'ribbon') { x.lineWidth = 1.5; for (let i = 1; i < 12; i++) { const y = H * (i / 12); for (const sd of [-1, 1]) { x.beginPath(); x.moveTo(W / 2, y); x.quadraticCurveTo(W / 2 + sd * W * 0.25, y - H * 0.03, W / 2 + sd * W * 0.45, y - H * 0.08); x.stroke(); } } }
   else { x.strokeStyle = 'rgba(10,40,10,0.18)'; x.lineWidth = 1; for (const k of [0.32, 0.68]) { x.beginPath(); x.moveTo(W * k, H); x.lineTo(W * 0.5, 0); x.stroke(); } }
+  x.globalCompositeOperation = 'source-atop'; for (let i = 0; i < 260; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(20,40,10,0.10)' : 'rgba(200,220,150,0.08)'; x.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 4, 3 + Math.random() * 10); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
 const plantUni = { uTime: shared.time };
 function plantMat(hex, kind) {
-  return once(`plantmat-${hex}-${kind}`, () => { const m = new THREE.MeshStandardMaterial({ map: leafTex(hex, kind), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6, emissive: new THREE.Color(hex).multiplyScalar(0.12) });
+  return once(`plantmat-${hex}-${kind}`, () => { const m = new THREE.MeshStandardMaterial({ map: leafTex(hex, kind), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6, emissive: new THREE.Color(hex).multiplyScalar(0.05) });
     // se mecen con el agua: más arriba, más se mueven
     m.onBeforeCompile = (sh) => { sh.uniforms.uTime = plantUni.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <project_vertex>', 'vec4 wp0 = modelMatrix * vec4(transformed, 1.0); float hh = max(0.0, wp0.y - 0.9);\ntransformed.x += sin(uTime * 1.1 + wp0.x * 3.0 + wp0.z * 2.0) * hh * hh * 0.25;\ntransformed.z += cos(uTime * 0.9 + wp0.x * 2.0) * hh * hh * 0.12;\n#include <project_vertex>'); };
     m.customProgramCacheKey = () => 'plant-' + kind; return m; });
