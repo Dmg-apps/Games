@@ -221,3 +221,66 @@ export function realPlant(hex = '#3f9a3a', seed = 1, kind = null) {
   g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   return g;
 }
+
+// ---------- peces con fotos reales ----------
+// Cada especie usa fotos reales recortadas (Wikimedia Commons, licencias libres: ver fish/CREDITOS.txt).
+// La foto va sobre una superficie con volumen (más gruesa en el cuerpo, fina en las aletas) que ondula al nadar.
+// Genes: el tipo elige la especie, el dibujo elige la foto, el color cambia el tono y la aleta alarga la cola.
+const PDIR = new URL('./fish/', import.meta.url).href;
+let MAN = null;
+export let PHOTOS = {
+  tetra: ['neon1'], guppy: ['guppy1', 'guppy2', 'guppy3'], betta: ['betta2', 'betta3', 'betta5'], angel: ['angel1', 'angel2', 'angel3'],
+  disco: ['disc1', 'disc2', 'disc4'], goldfish: ['gold1', 'gold2', 'gold4'], payaso: ['clown1'], barbo: ['barb6', 'barb4', 'barb5'],
+};
+const texL = new THREE.TextureLoader();
+const ptex = new Map();
+const photoTex = (k) => ptex.get(k);
+// carga la lista y todas las fotos antes de empezar (así las miniaturas del álbum salen bien desde el principio)
+export const photoReady = fetch(PDIR + 'fish.json').then((r) => r.json()).then((j) => Promise.all(Object.values(PHOTOS).flat().filter((k) => j[k]).map((k) =>
+  texL.loadAsync(PDIR + k + '.webp').then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ptex.set(k, t); }).catch(() => delete j[k]))).then(() => (MAN = j))).catch(() => null);
+function photoGeo(k) {
+  return once('pgeo-' + k, () => {
+    const m = MAN[k], [GX, GY] = m.grid, A = m.aspect, T = 0.075, pos = [], uv = [], nrm = [], idx = [];
+    for (const side of [1, -1]) { const base = pos.length / 3;
+      for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++) { const u = i / GX, v = j / GY; const th = m.thick[j * (GX + 1) + i];
+        pos.push(side * th * T, (0.5 - v) * A, u - 0.5); uv.push(u, 1 - v); nrm.push(side, 0, 0); }
+      for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) { const a = base + j * (GX + 1) + i, b = a + GX + 1;
+        if (side > 0) idx.push(a, b, a + 1, b, b + 1, a + 1); else idx.push(a, a + 1, b, b, a + 1, b + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    // en el borde, que la luz no dé "de canto": suaviza las normales hacia los lados
+    const n = g.attributes.normal; for (let q = 0; q < n.count; q++) { const s = q < n.count / 2 ? 1 : -1; const v = new THREE.Vector3(n.getX(q), n.getY(q), n.getZ(q)).lerp(new THREE.Vector3(s, 0, 0), 0.45).normalize(); n.setXYZ(q, v.x, v.y, v.z); }
+    return g;
+  });
+}
+const FIXED = new Set(['goldfish', 'payaso', 'barbo', 'tetra']);
+const hueOf = (hex) => { const h = {}; new THREE.Color(hex).getHSL(h); return h; };
+export function hasPhoto(kind) { return !!(MAN && (PHOTOS[kind] || []).some((k) => MAN[k] && ptex.has(k))); }
+export function buildPhotoFish({ hex, pattern = 0, fin = 0, glow = false, s = 0.13, adult = true, body: kind = 'tetra' }) {
+  const B = BODIES[kind] || BODIES.tetra; const list = (PHOTOS[kind] || []).filter((k) => MAN[k] && ptex.has(k)); const key = list[pattern % list.length]; const m = MAN[key];
+  const len = L * s * B.size * 1.12;
+  const target = hex ? hueOf(hex) : { h: m.hue, s: 1 }; const white = target.s < 0.3;
+  let dh = white ? 0 : target.h - m.hue; dh -= Math.round(dh);
+  // especies de colores fijos (carpín, payaso, barbo, tetra): solo matices cercanos a los suyos, para que sigan pareciendo reales
+  if (FIXED.has(kind)) dh = Math.max(-0.07, Math.min(0.07, dh));
+  const uni = { uTime: shared.time, uAmp: { value: 0.01 }, uFreq: { value: 9 }, uPhase: { value: Math.random() * 6 }, uFin: { value: [1, 1.18, 1.35][fin] || 1 },
+    uHue: { value: dh }, uSat: { value: white ? 0.12 : 1 }, uVal: { value: white ? 1.25 : 1 }, uEmis: { value: glow ? 0.9 : 0.32 } };
+  const mat = new THREE.MeshStandardMaterial({ map: photoTex(key), alphaTest: 0.5, roughness: 0.42, metalness: 0, envMapIntensity: 0.8, transparent: !adult, opacity: adult ? 1 : 0.85 });
+  mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uni);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uAmp, uFreq, uPhase, uFin;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+float uu = clamp(0.5 - transformed.z, 0.0, 1.0);
+float tk = smoothstep(0.7, 1.0, uu); transformed.z -= tk * (uu - 0.7) * (uFin - 1.0) * 1.2; transformed.y *= 1.0 + tk * (uFin - 1.0) * 0.7;
+transformed.x += sin(uTime * uFreq - uu * 4.5 + uPhase) * uAmp * (uu * uu + 0.08);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform float uHue, uSat, uVal, uEmis;
+vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)); vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y); return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x); }
+vec3 hsv2rgb(vec3 c){ vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.); return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 lin = diffuseColor.rgb; vec3 sr = pow(max(lin, 0.0), vec3(1.0/2.2)); vec3 h = rgb2hsv(sr); float k = smoothstep(0.12, 0.35, h.y);
+  h.x = fract(h.x + uHue * k); h.y *= mix(1.0, uSat, k); h.z = min(1.0, h.z * mix(1.0, uVal, k)); diffuseColor.rgb = pow(hsv2rgb(h), vec3(2.2)); }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uEmis;'); };
+  mat.customProgramCacheKey = () => 'photofish';
+  const g = new THREE.Group(); const mesh = new THREE.Mesh(photoGeo(key), mat); mesh.scale.setScalar(len); g.add(mesh);
+  const anim = (t, moving, speed = 1) => { const amp = (moving ? 0.03 + Math.min(0.025, speed * 0.02) : 0.012); uni.uAmp.value += (amp - uni.uAmp.value) * 0.1; uni.uFreq.value = (moving ? 10 + speed * 6 : 5) * (B.speed > 1 ? 1.2 : 0.9); };
+  return { g, tail: new THREE.Group(), pects: [], anim, kind: 'pez', mode: 'swim', speedK: B.speed };
+}

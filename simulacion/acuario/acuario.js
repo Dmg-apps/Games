@@ -208,6 +208,7 @@ const SHOP_LEVELS = [{ price: 3000, rep: 5 }, { price: 8000, rep: 12 }];
 const eng = new Engine(canvas, { target: [CX, 0.8, 0.5], dist: 15, minDist: 2.2, maxDist: 70, bounds: 10 + RW, pitch: 0.55, yaw: 0.35 });
 const FOV0 = eng.camera.fov;
 RF.fishEnvironment(eng);
+await Promise.race([RF.photoReady, new Promise((r) => setTimeout(r, 6000))]); // fotos reales de los peces
 const overviewDist = () => eng.fitDist(13 + RW * 0.85), tankDist = () => eng.fitDist(3.8);
 eng.cam.dist = overviewDist();
 const S3 = eng.scene;
@@ -396,7 +397,7 @@ function fishMesh(f) {
   if (spOf(f) !== 'pez') return critterMesh(f);
   { // pez realista (realfish.js)
     const s = 0.13 * f.g.s * (f.adult ? 1 : 0.55);
-    const R = RF.buildRealFish({ hex: COLORS[f.g.c].hex, hex2: f.g.p === 3 ? COLORS[(f.g.c + 3) % COLORS.length].hex : null, pattern: f.g.p, fin: f.g.f, glow: !!f.g.glow, s, adult: f.adult, body: bodyOf(f.g) });
+    const R = RF.hasPhoto(bodyOf(f.g)) ? RF.buildPhotoFish({ hex: COLORS[f.g.c].hex, pattern: f.g.p, fin: f.g.f, glow: !!f.g.glow, s, adult: f.adult, body: bodyOf(f.g) }) : RF.buildRealFish({ hex: COLORS[f.g.c].hex, hex2: f.g.p === 3 ? COLORS[(f.g.c + 3) % COLORS.length].hex : null, pattern: f.g.p, fin: f.g.f, glow: !!f.g.glow, s, adult: f.adult, body: bodyOf(f.g) });
     R.g.userData.fish = f.id; R.g.traverse((o) => { o.userData.fish = f.id; o.castShadow = false; });
     return Object.assign(R, { x: rnd(-1, 1), y: f.adult ? rnd(0.3, 1.1) : rnd(0.2, 0.5), z: rnd(-0.4, 0.4), tx: 0, ty: 0.6, tz: 0, sp: (f.adult ? rnd(0.25, 0.5) : rnd(0.18, 0.3)) * (R.speedK || 1) });
   }
@@ -617,7 +618,7 @@ function geneChips(g, sp = 'pez') { return `${sp !== 'pez' ? `<span class="chip"
 const photoKey = (sp, g, adult = true) => `${sp}|${g.c}|${g.p}|${g.f || 0}|${g.glow ? 1 : 0}|${adult ? 1 : 0}|${g.b ?? 0}`;
 function photoBuild(k) { const [sp, c, p, f, glow, ad, bb] = k.split('|'); const fake = { id: 'foto', g: { c: +c, p: +p, f: +f, s: 1, glow: glow === '1', b: +(bb || 0) }, adult: ad === '1' }; if (sp !== 'pez') fake.sp = sp; const m = fishMesh(fake); m.g.rotation.y = sp === 'cangrejo' ? 0 : -0.25; if (m.anim) m.anim(1.3, false); return m.g; }
 // Devuelve las fotos (data URL) de una lista de claves; se dibujan una vez y se guardan
-function photos(keys) { return thumbs('reef-photo', [...new Set(keys)], photoBuild, { size: 120, dir: [1, 0.3, 0.45], fit: 0.8 }); }
+function photos(keys) { return thumbs('reef-photo2', [...new Set(keys)], photoBuild, { size: 120, dir: [1, 0.3, 0.45], fit: 0.68 }); }
 const photoOf = (f) => photoKey(spOf(f), f.g, f.adult);
 const imgTag = (src, size = 56, extra = '') => src ? `<img class="fphoto" src="${src}" alt="" style="width:${size}px;height:${size}px;${extra}">` : `<span class="tilebox">${icon('fish')}</span>`;
 function openTank(tid) {
@@ -702,9 +703,11 @@ function renderPanel() {
   if (name === 'album') {
     const sec = (title, cells) => { const keys = cells.filter((c) => c.on).map((c) => c.pk); const ph = photos(keys); return `<div class="sec">${title}</div><div class="album">${cells.map((c) => `<span class="cell ${c.on ? 'on' : ''}" title="${c.on ? esc(c.name) : '?'}" ${c.on ? `data-name="${esc(c.name)}" data-pk="${c.pk}"` : ''} style="${c.on ? `background:radial-gradient(#7cc4ea,#2f7aa6)` : ''}">${c.on && ph[c.pk] ? `<img src="${ph[c.pk]}" alt="">` : '?'}</span>`).join('')}</div>`; };
     let h = `<p class="hint"><b>${st.discovered.length} de ${TOTAL_COMBOS}</b> variedades descubiertas. Cría para completar el álbum: cada 10 hay premio. Toca una foto para verla en grande.</p>`;
-    for (let f = 0; f < FINS.length; f++) { const cells = []; for (let p = 0; p < PATTERNS.length; p++) for (let c = 0; c < COLORS.length; c++) { const g = { c, p, f }; cells.push({ on: st.discovered.includes(keyOf(g)), pk: photoKey('pez', g), name: speciesName(g) }); } h += sec(`Peces · ${FINS[f].label}`, cells); }
+    for (let f = 0; f < FINS.length; f++) { const cells = []; for (let p = 0; p < PATTERNS.length; p++) for (let c = 0; c < COLORS.length; c++) { const g = { c, p, f }; cells.push({ on: st.discovered.includes(keyOf(g)), pk: photoKey('pez', { ...g, b: 2 }), name: speciesName(g) }); } h += sec(`Peces · ${FINS[f].label}`, cells); }
     for (const [sp, S] of Object.entries(SPECIES)) { if (sp === 'pez') continue; const cells = []; for (const p of S.pats) for (const c of S.colors) { const g = { c, p, f: 0, glow: sp === 'medusa' }; cells.push({ on: st.discovered.includes(keyOf(g, sp)), pk: photoKey(sp, g), name: speciesName(g, sp) }); } h += sec(`${S.plural}${st.rep < S.rep ? ` <span class="hint">· se desbloquea con ${S.rep}★</span>` : ''}`, cells); }
+    h += `<p class="hint" style="margin-top:14px"><button class="btn sm alt" id="pcred">Créditos de las fotos de peces</button></p>`;
     b.innerHTML = h;
+    b.querySelector('#pcred').onclick = () => fetch(new URL('./fish/CREDITOS.txt', import.meta.url)).then((r) => r.text()).then((t) => info('Créditos de las fotos', `<pre style="white-space:pre-wrap;font-size:11px;line-height:1.35;max-height:60vh;overflow:auto">${esc(t)}</pre>`, 'Cerrar'));
     b.querySelectorAll('.cell[data-pk]').forEach((x) => (x.onclick = () => { const ph = photos([x.dataset.pk]); info(esc(x.dataset.name), `<div class="photobig">${imgTag(ph[x.dataset.pk], 200)}</div>`, 'Cerrar'); }));
   }
   if (name === 'shop') {

@@ -1,0 +1,32 @@
+Fotos de peces reales usadas en el Acuario
+==========================================
+Todas proceden de Wikimedia Commons (commons.wikimedia.org) con licencias libres.
+Cambios hechos: fondo recortado, girada/volteada, reescalada y montada sobre un modelo 3D;
+en el juego el tono de color puede variar según los genes del pez.
+
+archivo        | foto original en Commons                                              | autor/a                                   | licencia
+betta2.webp    | File:Male Betta -34245661920.jpg                                     | ivabalk (Pixabay)                         | CC0
+betta3.webp    | File:DVJ Betta splendens 003.jpg                                     | Daniella Vereeken                         | CC BY 2.0
+betta5.webp    | File:Betta splendens pale.jpg                                        | Pharaoh Hound                             | CC BY 2.5
+neon1.webp     | File:Neonsalmler Paracheirodon innesi.jpg                            | Holger Krisp                              | CC BY 3.0
+guppy1.webp    | File:Poecilia reticulata (male).JPG                                  | Benoît Prieur                             | CC0
+guppy2.webp    | File:Poecilia reticulata - Guppy, male, cobra-green morph (cropped 2).jpg | 5snake5                              | CC0
+guppy3.webp    | File:Trinidadian guppy (Poecilia reticulata) male.png               | Amy E. Deacon, Hideyasu Shimadzu, Maria Dornelas, Indar W. Ramnarine, Anne E. Magurran | CC BY 4.0
+angel1.webp    | File:Pterophyllum scalare 1.jpg                                      | Karelj                                    | Dominio público
+angel2.webp    | File:Pterophyllum scalare China.jpg                                  | Love Krittaya                             | Dominio público
+angel3.webp    | File:Pterophyllum scalare marmorizzato 20120212.jpg                  | CONTERALLY (Wikipedia en italiano)        | CC BY 3.0
+disc1.webp     | File:Blue Discus.jpg                                                 | Patrick Farrelly                          | Dominio público
+disc2.webp     | File:Orange Discus fish Symphysodon aequifasciatus.jpg              | Brian Gratwicke                           | CC BY 2.0
+disc4.webp     | File:Blue Discus fish Symphysodon aequifasciatus.jpg                | Brian Gratwicke                           | CC BY 2.0
+gold1.webp     | File:Carassius auratus auratus (goldfish) 1.jpg                      | James St. John                            | CC BY 2.0
+gold2.webp     | File:Carassius auratus auratus (goldfish) 2.jpg                      | James St. John                            | CC BY 2.0
+gold4.webp     | File:Aquarium tropical de Pierrefitte-Nestalas 03082018 Carassius auratus Lionhead goldfish 2.jpg | Vassil  | CC0
+clown1.webp    | File:Ocellaris clownfish bright.jpg                                  | Bruxton                                   | CC0
+barb4.webp     | File:Pethia conchonius Prachtbarbe.JPG                               | Usien                                     | CC0
+barb5.webp     | File:Rosy barb.jpg                                                   | Twowells                                  | Dominio público
+barb6.webp     | File:Puntius tetrazona BLEEKER.jpg (ilustración de Pieter Bleeker)   | Pieter Bleeker (1819–1878)                | Dominio público
+
+Licencias: CC BY 2.0 https://creativecommons.org/licenses/by/2.0/ · CC BY 2.5 https://creativecommons.org/licenses/by/2.5/
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+Página de cada foto: https://commons.wikimedia.org/wiki/<nombre del archivo>
